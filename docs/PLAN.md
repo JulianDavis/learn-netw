@@ -1,10 +1,10 @@
 # Plan for modules 4-16
 
-Modules 0-7 are written and pass `netlab selftest` (lab 6.3 excepted, see
-module 6). This document lists the labs still to write, the runner work they
+Modules 0-8 and 10 are written and pass `netlab selftest` (lab 6.3 excepted,
+see module 6). This document lists the labs still to write, the runner work they
 need, the order to build them in, and the decisions that are still open.
-Batches A (modules 4 and 5) and B (modules 6 and 7) are done and awaiting
-feedback; batch C is next.
+Batches A (modules 4 and 5), B (modules 6 and 7) and C (modules 8 and 10) are
+done and awaiting feedback; batch D is next.
 
 Lab lists are the intended scope, not a contract. A lab may be split or merged
 when it is written, but a topic listed here should not silently disappear.
@@ -21,7 +21,7 @@ handed over for feedback before the next one starts.
 |---|---|---|
 | A (done) | 4 IPv4/IPv6, 5 Routing | Everything later needs routed topologies |
 | B (done) | 6 Transport, 7 Multicast | Complete the protocol basics |
-| C | 8 Netfilter/NAT, 10 Virtual devices | Needed by tunnels, VPNs and the capstone |
+| C (done) | 8 Netfilter/NAT, 10 Virtual devices | Needed by tunnels, VPNs and the capstone |
 | D | 11 Tunnels, 12 VPNs | Build directly on TUN/TAP and routing |
 | E | 14 Support protocols | Small, self-contained; needed by the capstone |
 | F | 9 Kernel internals | First batch that must run in the VM, not WSL |
@@ -39,6 +39,8 @@ things it explains, and it is the first module that can crash the VM.
 | `net.router()` and a chain/triangle topology helper | 4, 5 onward | **Done**: `net.router()`, `net.chain()`, `net.autoroute()`. No triangle helper; labs that need one build it from `net.link()` |
 | `services` helper: start a daemon in a node, track it, stop it on `down` | 5 (optional FRR), 13, 14, 16 | **Done** as `Node.spawn()`; logs under `/run/netlab`. Used so far for `ra.py` (4.5), `xfer.py` (4.6), `tcpsvc.py` / `udpsvc.py` (module 6, 7.1), `mcast.py` (7.2-7.4) and `disco.py` (7.5); dnsmasq, hostapd, wpa_supplicant still to come |
 | A TCP service configured by a file and reloaded on `SIGHUP` | 6.6, later break/fix labs | **Done** as `start_service()` in `checks.py` (runs `tcpsvc.py serve`) |
+| One-shot TCP and UDP probes with a fixed vocabulary of outcomes | 8, 10 onward | **Done**: `tcp_probe()` / `udp_probe()` in `checks.py`, running `probe.py`, which the learner uses too. `start_service()` gained `greet=` so that a service can say which node it is |
+| Reading and flushing the conntrack table without conntrack-tools | 8.3, 8.6 | **Done** as `ct.py list` / `ct.py flush` (ctnetlink over a raw netlink socket) |
 | `selftest` status for a C lab without a reference program | 6.3 | **Done**: "no reference solution", topology built, checks not run; does not fail the run |
 | Per-lab environment gate (`NEEDS = ["kmod:mac80211_hwsim", "pkg:hostapd"]`) | 9, 13, 15 | `up` refuses with a clear message; `selftest` reports "skipped", not "fail" |
 | Fault planting with a per-run random choice stored in `net.data` | every break/fix lab | **Done** as `net.choose(key, options)`. So a break/fix lab is not the same puzzle twice |
@@ -122,6 +124,21 @@ which the parser has to survive. MLD is described in 7.2 but has no task.
 `iptables` is covered by reading and translating rules, since most firmware
 still ships it; the labs are written in nftables.
 
+As built (the module's directory is `08-netfilter`): 8.1 has three checked
+tasks, one rule each in input, output and forward, next to a table of
+counters at all five hooks. 8.2 has no NAT, so that the firewall is the
+only thing between inside and outside. 8.4 is built on `br_netfilter`: the
+lab starts with bridged traffic dropped by a router's forward chain, and
+the stateful filter between ports is written in that chain. The bridge
+family is explained and offered as the alternative, but the reference
+solution does not use it, because the WSL kernel has no
+`CONFIG_NF_TABLES_BRIDGE`. `build()` runs `modprobe br_netfilter`, the one
+thing in the course that changes state outside the lab's namespaces. 8.5
+speaks nfnetlink_queue over a raw netlink socket, without
+libnetfilter_queue; the skeleton supplies the message helpers. 8.6 plants
+four faults at once; the stale conntrack entry belongs to a UDP flow that
+was first seen under an earlier ruleset and is kept alive by its sender.
+
 ## Module 9: Kernel internals
 
 Runs in the VM only. Take a snapshot first.
@@ -144,6 +161,16 @@ Runs in the VM only. Take a snapshot first.
 | 10.3 macvlan and ipvlan | K O | Modes (bridge, private, vepa, passthru; l2, l3), why the parent cannot talk to its children |
 | 10.4 Bonding | K | active-backup and 802.3ad/LACP, link monitoring, failover under a running ping |
 | 10.5 VRF and dummy interfaces | K | Separate routing domains on one box, overlapping addresses, binding a socket to a VRF |
+
+As built (the module's directory is `10-virtual`): in 10.1 and 10.2 the
+program only creates the device; bringing it up, routing to it or
+enslaving it to the bridge is done by the learner by hand and by the
+check itself. 10.3 has the learner create four namespaces (c1 to c4),
+which the lab registers with `net.adopt()`, and includes the macvlan shim
+that lets the host reach its own children. 10.4 is two topologies in one
+lab: active-backup through a bridge, and 802.3ad over two direct links,
+since LACP does not pass a bridge. 10.5 ends with r1's own unbound
+listener and `tcp_l3mdev_accept`.
 
 ## Module 11: Tunnels and overlays
 
@@ -222,10 +249,11 @@ Checks are cumulative: stage N re-verifies stages 1 to N-1.
 
 ## Open decisions
 
-1. **Libraries in learner C.** Four labs are impractical against the bare
-   kernel interface: NFQUEUE (libnetfilter_queue), XDP (libbpf and clang), the
-   toy VPN's cipher (libsodium), and optionally nl80211 (libnl). Proposed:
-   allow these four, keep everything else libc only.
+1. **Libraries in learner C.** Three labs are impractical against the bare
+   kernel interface: XDP (libbpf and clang), the toy VPN's cipher
+   (libsodium), and optionally nl80211 (libnl). Proposed: allow these three,
+   keep everything else libc only. NFQUEUE was on this list and turned out
+   not to need it: lab 8.5 uses raw netlink.
 2. **Lab 15.1.** There is no switch chip in a VM. The kernel's `dsa_loop` mock
    driver may give real DSA ports to work with; if it does not, the lab falls
    back to decoding tagged frames from capture files. To be settled by trying it
@@ -242,9 +270,11 @@ Checks are cumulative: stage N re-verifies stages 1 to N-1.
 
 - Modules 4-8, 10-12 and 14 can be validated in WSL as well as the VM.
 - Modules 9, 13, 15 and stage 16.5 are validated in the VM only.
-- WSL lacks tcpdump, ethtool and strace, so lesson walkthrough steps that use
-  them are only exercised when the learner runs them. Installing those
-  packages in WSL would close that gap.
+- WSL lacks tcpdump, ethtool, strace and conntrack, so lesson walkthrough
+  steps that use them are only exercised when the learner runs them.
+  Installing those packages in WSL would close that gap.
+- The WSL kernel has no nftables bridge family (`nft add table bridge`
+  fails), so lab 8.4's bridge-family alternative is untested there.
 
 ## Later
 

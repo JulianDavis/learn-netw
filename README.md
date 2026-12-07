@@ -24,7 +24,7 @@ The labs need a real Linux kernel and root. The course is developed against a
 Debian 13 VM.
 
 ```sh
-sudo apt install build-essential iproute2 iputils-ping tcpdump tshark ethtool python3 procps less strace
+sudo apt install build-essential iproute2 iputils-ping tcpdump tshark ethtool python3 procps less strace nftables conntrack
 chmod +x netlab
 sudo ln -s "$PWD/netlab" /usr/local/bin/netlab     # optional, lets you type `netlab` anywhere
 ```
@@ -71,9 +71,9 @@ for it. Once your own `synscan.c` passes `netlab check`, copy it to
 | 5 | Routing: longest-prefix match, tables, policy routing, forwarding, rp_filter, netlink, ECMP | written |
 | 6 | Transport: UDP, TCP state machine and windows, sockets API in depth | written |
 | 7 | Unicast, broadcast, multicast: IGMP/MLD, snooping, multicast routing, mDNS/SSDP | written |
-| 8 | Netfilter and NAT: hooks, nftables, conntrack, the packet path through the kernel | planned |
+| 8 | Netfilter and NAT: hooks, nftables, conntrack, the packet path through the kernel | written |
 | 9 | Kernel internals: sk_buff, net_device, NAPI, qdiscs, netlink, XDP/eBPF | planned |
-| 10 | Virtual devices: TUN/TAP, macvlan/ipvlan, bonding, VRF | planned |
+| 10 | Virtual devices: TUN/TAP, macvlan/ipvlan, bonding, VRF | written |
 | 11 | Tunnels and overlays: IPIP, GRE, L2TP, VXLAN, Geneve, MTU | planned |
 | 12 | VPNs: WireGuard, IPsec, OpenVPN's model, split tunnelling | planned |
 | 13 | WiFi (802.11): frame types, association, 4-way handshake, monitor mode, nl80211 | planned |
@@ -93,6 +93,8 @@ netlab               the command
 lib/netlab/          runner: topology builder, check helpers, sniffer/injector,
                      and small services labs run inside nodes (ra.py, xfer.py,
                      tcpsvc.py, udpsvc.py, echotest.py, mcast.py, disco.py)
+                     and tools for the learner (probe.py: one TCP or UDP
+                     probe; ct.py: list or flush the conntrack table)
 labs/<module>/<lab>/ lesson.md, lab.py, and any C skeletons
 labs/common.mk       build rules shared by C exercises
 solutions/           reference C programs and solve.sh answer keys

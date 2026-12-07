@@ -18,7 +18,8 @@ README.md has the outline and usage.
   root, straight from the checkout under `/mnt/c/...`:
   `wsl.exe -d Debian -u root -- sh <script>` (put the commands in a script file;
   `$variables` in an inline command do not survive the trip through wsl.exe).
-  WSL has no tcpdump, ethtool or strace installed, so it validates checks, not
+  WSL has no tcpdump, ethtool, strace or conntrack installed, and its kernel
+  has no nftables bridge family, so it validates checks, not
   the learner-facing steps in lessons (do not put those tools in a lab's
   `REQUIRES` unless its checks need them). The learner works in the VM, not in
   WSL.
@@ -38,7 +39,8 @@ A lab is `labs/<NN-module>/<NN-name>/` containing:
 - `lab.py`: `TITLE`, optional `REQUIRES` (tool names), `build(net)`,
   `checks(net, c)`, optional `show(net)`. API is in `lib/netlab/core.py`
   (`Net`, `Node`) and `lib/netlab/checks.py` (`Checker`, `ping`, `capture`,
-  `inject`, `running`, `wait_for`, `start_service`, and the `ipv4()` /
+  `inject`, `running`, `wait_for`, `start_service`, `tcp_probe`,
+  `udp_probe`, and the `ipv4()` /
   `icmp()` / `udp()` / `tcp()` / `igmp()` frame parsers).
   Routed topologies: `net.router()` (a node with forwarding on),
   `net.chain()`, `net.autoroute()` (static routes for everything built so
@@ -52,6 +54,12 @@ A lab is `labs/<NN-module>/<NN-name>/` containing:
   responders), `echotest.py` (test clients for an echo server), `mcast.py`
   (multicast sender and receiver), `disco.py` (mDNS responders, including one
   that sends malformed answers, and SSDP devices).
+  Two more are tools that lessons hand to the learner as well: `probe.py`
+  (one TCP connection or UDP datagram, reporting open / refused /
+  unreachable / timeout or the reply; `tcp_probe()` and `udp_probe()` run
+  it) and `ct.py` (`list` and `flush` for the conntrack table, for systems
+  without conntrack-tools). `start_service(node, name, greet=...)` sets the
+  greeting, so that a check can tell which node answered.
   `node.routes()` / `node.route_get()` read routes as JSON.
 - `net.node()` sets `rp_filter` to 0 in every namespace so that labs do not
   depend on the distribution's default; a lab that wants the filter sets it.
@@ -66,6 +74,8 @@ Rules:
 
 - Everything a lab creates must live in namespaces made through `net.node()` /
   `net.lan()` (or registered with `net.adopt()`), so `netlab down` cleans up.
+  The one exception is lab 8.4, whose `build()` loads the `br_netfilter`
+  module; it stays loaded.
 - Checks verify outcomes on the live network (kernel state, captured frames,
   program output), not the commands the learner typed.
 - Every lab must pass `netlab selftest`. The one exception is lab 6.3
@@ -80,6 +90,6 @@ Rules:
 
 ## Scope
 
-Modules 0-16 as listed in README.md; 0-7 are written. `docs/PLAN.md` lists the
+Modules 0-16 as listed in README.md; 0-8 and 10 are written. `docs/PLAN.md` lists the
 labs still to write, the runner changes they need, and the build order.
 Bluetooth/BLE and cellular are deferred until those are done.

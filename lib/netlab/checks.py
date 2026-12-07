@@ -440,14 +440,35 @@ def inject(node, ifname, *frames):
         raise LabError(f"cannot inject on {node.name}:{ifname}: {r.err.strip()}")
 
 
-def start_service(node, name, **conf):
+def tcp_probe(node, host, port, timeout=2.0, sport=0):
+    """One TCP connection attempt from `node` (lib/netlab/probe.py). Returns
+    (outcome, text): outcome is open | refused | unreachable | timeout, and
+    text is the first line the service sent ("hello from <name>" for tcpsvc)."""
+    r = node.run([sys.executable, HERE / "probe.py", "tcp", host, port, timeout, sport],
+                 timeout=timeout + 5)
+    outcome, _, text = r.out.strip().partition(" ")
+    return outcome or "error", text
+
+
+def udp_probe(node, host, port, text="ping", timeout=1.5, sport=0):
+    """One datagram from `node`, waiting for one answer. Returns (outcome,
+    source address of the answer, its text); outcome is reply | refused |
+    unreachable | timeout."""
+    r = node.run([sys.executable, HERE / "probe.py", "udp", host, port, text, timeout, sport],
+                 timeout=timeout + 5)
+    parts = r.out.strip().split(" ", 2) + ["", ""]
+    return parts[0] or "error", parts[1], parts[2]
+
+
+def start_service(node, name, greet=None, **conf):
     """Run lib/netlab/tcpsvc.py inside `node` with the given settings (bind,
-    port, backlog, mode). Returns the path of its config file, which the
-    service re-reads on SIGHUP."""
+    port, backlog, mode). It greets clients with "hello from <greet>" (default:
+    its name). Returns the path of its config file, which the service re-reads
+    on SIGHUP."""
     from .core import STATE_DIR
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     path = STATE_DIR / f"{node.name}-{name}.conf"
-    path.write_text("".join(f"{k} = {v}" + chr(10) for k, v in dict(name=name, **conf).items()))
+    path.write_text("".join(f"{k} = {v}" + chr(10) for k, v in dict(name=greet or name, **conf).items()))
     node.spawn([sys.executable, HERE / "tcpsvc.py", "serve", path], name=name)
     # Return only once the service has printed its first line: by then it has
     # installed its SIGHUP handler, so a reload sent straight away is not fatal.
