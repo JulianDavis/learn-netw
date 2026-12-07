@@ -32,6 +32,16 @@ def br_info(sw):
     return (sw.link("br0") or {}).get("linkinfo", {}).get("info_data", {})
 
 
+def stp_id(sw, which):
+    """'bridge_id' or 'root_id' of br0, read from sysfs.
+
+    Not taken from `ip -d link show br0`: iproute2 6.1 prints the bridge's own
+    ID in the root ID field there, so every bridge looks like the root.
+    """
+    r = sw.run(["cat", f"/sys/class/net/br0/bridge/{which}"])
+    return r.out.strip() if r.ok else None
+
+
 def port_state(sw, port):
     """STP state of a bridge port: forwarding, blocking, listening, learning, disabled."""
     state = (sw.link(port) or {}).get("linkinfo", {}).get("info_slave_data", {}).get("state")
@@ -75,9 +85,8 @@ def checks(net, c):
              None if ok else "port states: " + ", ".join(f"{k} {v}" for k, v in states().items()))
 
     def root_is_sw3():
-        info = {n: br_info(sw[n]) for n in SWITCHES}
-        want = info["sw3"].get("bridge_id")
-        return bool(want) and all(i.get("root_id") == want for i in info.values())
+        want = stp_id(sw["sw3"], "bridge_id")
+        return bool(want) and all(stp_id(sw[n], "root_id") == want for n in SWITCHES)
     c.expect("sw3 is the root bridge and all three switches agree",
              lambda: wait_for(root_is_sw3, timeout=10),
              "lower sw3's bridge priority: ip link set dev br0 type bridge priority 4096")

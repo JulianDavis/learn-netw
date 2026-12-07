@@ -81,7 +81,8 @@ it is told otherwise (`group_fwd_mask` on Linux).
   `BR_STATE_BLOCKING` 4. With STP off, ports go straight to forwarding.
 - A bridge ID on the wire and in the kernel is 8 bytes:
   `struct bridge_id { unsigned char prio[2]; unsigned char addr[ETH_ALEN]; }`.
-  Tools print it as `8000.020000000101`.
+  sysfs prints it as `8000.020000000101`; `ip` and `bridge` print the same
+  value as `8000.2:0:0:0:1:1`.
 - The bridge takes its MAC from its ports (the lowest one) unless you set one
   explicitly, so adding a port can change the bridge ID and with it the root.
 - Times are passed over netlink in 1/100 s. `forward_delay 200` is 2 seconds,
@@ -128,11 +129,19 @@ administratively down at both ends, so there is no loop yet.
    Then stop it: `netlab sh sw2 ip link set to-sw3 down`.
 5. With the link still down, enable STP on all three bridges with a short
    forward delay: `ip link set dev br0 type bridge stp_state 1 forward_delay 200`.
-6. Read each bridge's ID (`ip -d link show br0`, field `bridge_id`).
+6. Read each bridge's ID: `cat /sys/class/net/br0/bridge/bridge_id`.
    **Predict** which bridge will be root and which single port will block.
 7. Bring the sw2-sw3 link up again. Wait a few seconds, then check your
-   prediction with `bridge link` on each switch and `designated_root` in
-   `ip -d link show br0`. Run `tcpdump -i to-sw1 -n -e stp` on sw2 to see BPDUs.
+   prediction with `bridge link` on each switch and
+   `cat /sys/class/net/br0/bridge/root_id`. The root is the bridge whose
+   `root_id` equals its own `bridge_id`; it is also the only one with
+   `root_port 0` in `ip -d link show br0`.
+   Run `tcpdump -i to-sw1 -n -e stp` on sw2 to see BPDUs.
+
+   Do not trust `designated_root` in `ip -d link show br0`. At least iproute2
+   6.1 prints the bridge's own ID there, so every bridge appears to be the
+   root. The per-port `designated_root` in `ip -d link show dev to-sw1` is
+   correct.
 8. Make sw3 the root: `ip link set dev br0 type bridge priority 4096` on sw3.
    Predict the new blocking port first, then look.
 9. Take the sw1-sw2 link down and watch the blocked port take over; ping

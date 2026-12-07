@@ -189,6 +189,79 @@ class Frame:
         return f"<{self.pkttype} {self.src} > {self.dst} 0x{self.ethertype:04x}{v} len {len(self.raw)}>"
 
 
+def csum16(data):
+    """The Internet checksum (RFC 1071) of `data`. Over a header or message
+    that already contains a correct checksum the result is 0."""
+    if len(data) % 2:
+        data += b"\0"
+    s = sum(int.from_bytes(data[i:i + 2], "big") for i in range(0, len(data), 2))
+    while s >> 16:
+        s = (s & 0xFFFF) + (s >> 16)
+    return ~s & 0xFFFF
+
+
+class IPv4:
+    """The IPv4 packet inside a Frame. Use ipv4(frame), which returns None for
+    anything that is not IPv4."""
+
+    def __init__(self, frame):
+        p = frame.payload
+        self.frame = frame
+        self.ihl = (p[0] & 0x0F) * 4
+        self.tos = p[1]
+        self.total_len = int.from_bytes(p[2:4], "big")
+        self.id = int.from_bytes(p[4:6], "big")
+        flags = int.from_bytes(p[6:8], "big")
+        self.df = bool(flags & 0x4000)
+        self.mf = bool(flags & 0x2000)
+        self.frag_off = (flags & 0x1FFF) * 8        # in bytes
+        self.ttl = p[8]
+        self.proto = p[9]
+        self.src = ".".join(str(b) for b in p[12:16])
+        self.dst = ".".join(str(b) for b in p[16:20])
+        self.header_ok = csum16(p[:self.ihl]) == 0
+        self.payload = p[self.ihl:self.total_len]
+
+    @property
+    def fragment(self):
+        return self.mf or self.frag_off > 0
+
+    def __repr__(self):
+        fl = ("DF " if self.df else "") + ("MF " if self.mf else "")
+        return (f"<ip {self.src} > {self.dst} proto {self.proto} ttl {self.ttl} "
+                f"len {self.total_len} {fl}off {self.frag_off}>")
+
+
+def ipv4(frame):
+    if frame.ethertype != 0x0800 or len(frame.payload) < 20 or frame.payload[0] >> 4 != 4:
+        return None
+    return IPv4(frame)
+
+
+class ICMP:
+    """The ICMP message in an unfragmented IPv4 packet. Use icmp(frame)."""
+
+    def __init__(self, ip):
+        m = ip.payload
+        self.ip = ip
+        self.type, self.code = m[0], m[1]
+        self.checksum_ok = csum16(m) == 0
+        self.id = int.from_bytes(m[4:6], "big")     # echo request/reply only
+        self.seq = int.from_bytes(m[6:8], "big")
+        self.mtu = self.seq                         # "fragmentation needed" (type 3 code 4)
+        self.body = m[8:]
+
+    def __repr__(self):
+        return f"<icmp type {self.type} code {self.code} {self.ip.src} > {self.ip.dst}>"
+
+
+def icmp(frame):
+    ip = ipv4(frame)
+    if not ip or ip.proto != 1 or ip.frag_off or len(ip.payload) < 8:
+        return None
+    return ICMP(ip)
+
+
 def capture(node, ifname, during=None, settle=0.4, max_seconds=15):
     """Sniff `ifname` inside `node` while `during()` runs; return a list of Frames.
 

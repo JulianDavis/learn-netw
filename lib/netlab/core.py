@@ -5,8 +5,10 @@ is just deleting those namespaces. Nothing here touches the root namespace's
 interfaces or routes.
 """
 import importlib.util
+import ipaddress
 import json
 import os
+import random
 import re
 import shlex
 import subprocess
@@ -70,6 +72,7 @@ class Node:
     def __init__(self, name, idx=0):
         self.name = name
         self.idx = idx      # creation order, used for readable MAC addresses
+        self.forward = False  # routes between its interfaces (known while building)
         self._nif = 0       # interfaces created so far
         self._macs = set()  # MACs assigned so far
 
@@ -86,11 +89,42 @@ class Node:
         """Start a long-running process inside this namespace."""
         return subprocess.Popen(["ip", "netns", "exec", self.name] + [str(a) for a in argv], **kw)
 
+    def spawn(self, argv, name=None):
+        """Start a daemon inside this namespace and leave it running.
+
+        It is detached from the terminal and killed by `netlab down`, which
+        kills every process still inside a lab namespace. Output goes to
+        /run/netlab/<node>-<name>.log.
+        """
+        argv = [str(a) for a in argv]
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        log = STATE_DIR / f"{self.name}-{name or Path(argv[0]).name}.log"
+        with open(log, "w") as out:
+            return self.popen(argv, stdout=out, stderr=subprocess.STDOUT,
+                              stdin=subprocess.DEVNULL, start_new_session=True)
+
     def sysctl(self, key, value=None):
         if value is None:
             r = self.run(["sysctl", "-n", key])
             return r.out.strip() if r.ok else None
         return self.must(["sysctl", "-qw", f"{key}={value}"])
+
+    def routes(self, *args):
+        """`ip -j route show <args>` as a list of dicts. `routes("table", "all")`, etc."""
+        r = self.run(["ip", "-j", "route", "show"] + list(args))
+        try:
+            return json.loads(r.out) if r.ok and r.out.strip() else []
+        except ValueError:
+            return []
+
+    def route_get(self, dst, *args):
+        """The kernel's forwarding decision for `dst` (`ip -j route get`) as a dict,
+        or None when the lookup fails (no route, blackhole, unreachable...)."""
+        r = self.run(["ip", "-j", "route", "get", dst] + list(args))
+        try:
+            return json.loads(r.out)[0] if r.ok else None
+        except (ValueError, IndexError):
+            return None
 
     # --- inspection helpers (all return plain data parsed from `ip -j`) ---
 
@@ -124,12 +158,16 @@ class Node:
         return [f"{a['local']}/{a['prefixlen']}" for i in data for a in i.get("addr_info", [])]
 
     def neigh(self):
-        """Neighbour table: list of dicts with dst, dev, lladdr, state (a list)."""
+        """Neighbour table: list of dicts with dst, dev, lladdr and state.
+        `state` is a list of lowercase names, e.g. ["permanent"] (ip prints them uppercase)."""
         r = self.run(["ip", "-j", "neigh", "show"])
         try:
-            return json.loads(r.out) if r.ok else []
+            entries = json.loads(r.out) if r.ok else []
         except ValueError:
             return []
+        for e in entries:
+            e["state"] = [s.lower() for s in e.get("state") or []]
+        return entries
 
     def next_if(self):
         return f"eth{self._nif}"
@@ -148,6 +186,7 @@ class Net:
         self.nodes = {}
         self.adopted = []   # namespaces the learner creates; cleaned up on `down`
         self.data = data or {}  # per-run values a lab wants to remember for its checks
+        self._links = []    # (node, ifname, ip) pairs per link; only known while building
 
     def __getitem__(self, name):
         if name in self.nodes:
@@ -170,10 +209,32 @@ class Net:
         if not ipv6:
             n.sysctl("net.ipv6.conf.all.disable_ipv6", 1)
             n.sysctl("net.ipv6.conf.default.disable_ipv6", 1)
+        # A new namespace copies the root namespace's IPv4 conf/{all,default}
+        # values, and distributions differ on rp_filter. Start every node from the
+        # kernel default (off) so a lab behaves the same on any machine; a lab
+        # about rp_filter turns it on itself.
+        n.sysctl("net.ipv4.conf.all.rp_filter", 0)
+        n.sysctl("net.ipv4.conf.default.rp_filter", 0)
         n.must("ip link set lo up")
         if forward:
+            n.forward = True
             n.sysctl("net.ipv4.ip_forward", 1)
+            if ipv6:
+                n.sysctl("net.ipv6.conf.all.forwarding", 1)
         return n
+
+    def router(self, name, ipv6=False):
+        """A namespace that forwards packets between its interfaces."""
+        return self.node(name, forward=True, ipv6=ipv6)
+
+    def choose(self, key, options):
+        """Pick one of `options` at random and remember it in net.data[key].
+
+        For break/fix labs: the fault is chosen when the lab is built, so the
+        same lab is not the same puzzle twice, and the choice survives into
+        `netlab check`."""
+        self.data[key] = random.choice(list(options))
+        return self.data[key]
 
     def adopt(self, name):
         """Register a namespace the learner is expected to create by hand."""
@@ -205,7 +266,77 @@ class Net:
                 node.must(["ip", "addr", "add", ip, "dev", ifname])
             if up:
                 node.must(["ip", "link", "set", "dev", ifname, "up"])
+        self._links.append(((a, a_if, a_ip), (b, b_if, b_ip)))
         return a_if, b_if
+
+    def chain(self, names, subnets, routed=True):
+        """Connect nodes in a line: names[i] -- subnets[i] -- names[i+1].
+
+        Nodes that do not exist yet are created: the two ends as hosts, the
+        ones in between as routers. On each link the left node takes the first
+        host address of the subnet and the right node the second, except that a
+        router facing an end host always takes the first (so the gateway is .1).
+        With routed=True, static routes are installed everywhere (see autoroute).
+        Returns the list of nodes.
+        """
+        if len(subnets) != len(names) - 1:
+            raise LabError("chain: need exactly one subnet per link")
+        nodes = []
+        for i, name in enumerate(names):
+            end = i in (0, len(names) - 1)
+            nodes.append(self.nodes.get(name) or (self.node(name) if end else self.router(name)))
+        for i, subnet in enumerate(subnets):
+            net4 = ipaddress.ip_network(subnet)
+            first, second = (f"{h}/{net4.prefixlen}" for h in list(net4.hosts())[:2])
+            if i == 0 and len(names) > 2:       # host on the left, its router on the right
+                first, second = second, first
+            self.link(nodes[i], nodes[i + 1], a_ip=first, b_ip=second)
+        if routed:
+            self.autoroute()
+        return nodes
+
+    def autoroute(self):
+        """Install IPv4 static routes so every node can reach every subnet.
+
+        Works from the addresses given to link() and lan() so far: nodes with an
+        address in the same subnet are neighbours. A host with exactly one
+        neighbouring router gets a default route through it; every other node
+        gets one route per remote subnet, along the path with the fewest
+        routers. For labs where routing is the scenery rather than the exercise.
+        """
+        members = {}    # subnet -> [(node name, its address there)]
+        for link in self._links:
+            for node, _, ip in link:
+                if ip and ":" not in ip:
+                    iface = ipaddress.ip_interface(ip)
+                    members.setdefault(iface.network, []).append((node.name, str(iface.ip)))
+        adj = {}        # node name -> [(neighbour name, neighbour's address)]
+        for mem in members.values():
+            for a, _ in mem:
+                adj.setdefault(a, []).extend((b, b_ip) for b, b_ip in mem if b != a)
+        for name, nbrs in adj.items():
+            node = self.nodes[name]
+            gateways = [ip for nbr, ip in nbrs if self.nodes[nbr].forward]
+            if not node.forward and len(gateways) == 1:
+                node.must(["ip", "route", "replace", "default", "via", gateways[0]])
+                continue
+            # Breadth-first search outwards through routers only, remembering the
+            # first hop of the path to each node.
+            first_hop, queue = {name: None}, [name]
+            while queue:
+                cur = queue.pop(0)
+                if cur != name and not self.nodes[cur].forward:
+                    continue
+                for nbr, ip in adj[cur]:
+                    if nbr not in first_hop:
+                        first_hop[nbr] = first_hop[cur] or ip
+                        queue.append(nbr)
+            for subnet, mem in members.items():
+                if any(m == name for m, _ in mem):
+                    continue
+                via = next((first_hop[m] for m, _ in mem if first_hop.get(m)), None)
+                if via:
+                    node.must(["ip", "route", "replace", str(subnet), "via", via])
 
     def bridge(self, node, name="br0", ports=(), opts="", up=True):
         """Create a Linux bridge in `node` and enslave `ports`. `opts` is passed to
@@ -221,16 +352,18 @@ class Net:
         """A switch namespace with one host per port.
 
         hosts: {"h1": "10.0.0.1/24", "h2": None, ...}. Host side is eth0, switch
-        side is p1, p2, ... Pass bridge=None to leave the ports unbridged (for
-        labs where the learner builds the bridge or runs their own switch).
+        side is p1, p2, ... A name that already exists (a router, say) is plugged
+        in with its next free interface instead of being created. Pass
+        bridge=None to leave the ports unbridged (for labs where the learner
+        builds the bridge or runs their own switch).
         Returns (switch_node, [host_nodes]).
         """
         sw = self.nodes.get(sw_name) or self.node(sw_name, ipv6=ipv6)
         ports, made = [], []
         for hname, ip in hosts.items():
-            h = self.node(hname, ipv6=ipv6)
+            h = self.nodes.get(hname) or self.node(hname, ipv6=ipv6)
             port = f"p{sw._nif + 1}"
-            self.link(h, sw, a_if="eth0", b_if=port, a_ip=ip,
+            self.link(h, sw, b_if=port, a_ip=ip,
                       b_mac=f"02:00:00:00:{sw.idx:02x}:{sw._nif + 1:02x}")
             ports.append(port)
             made.append(h)

@@ -6,11 +6,26 @@ README.md has the outline and usage.
 
 ## Environment
 
-- The repo is edited on Windows but runs only on Linux. Labs run in a Debian 13
-  VMware VM, as root, via `./netlab`. Nothing network-related can be executed on
-  the Windows host; say so instead of claiming a lab was tested.
-- On the VM, `sudo ./netlab selftest [lab]` builds each lab, applies its
-  reference solution and runs its checks. Run it after changing a lab or the runner.
+- The repo is edited on Windows but runs only on Linux. The learner runs labs in
+  a Debian 13 VMware VM, as root, via `./netlab`. Nothing network-related runs on
+  Windows itself; if a lab was not run on Linux, say so instead of claiming it
+  was tested.
+- `sudo ./netlab selftest [lab]` builds each lab, applies its reference solution
+  and runs its checks. `selftest --unsolved` runs the checks against untouched
+  labs and skeletons; every lab with tasks should fail there. Run both after
+  changing a lab or the runner.
+- From the Windows host the selftest can be run in the WSL2 Debian distro, as
+  root, straight from the checkout under `/mnt/c/...`:
+  `wsl.exe -d Debian -u root -- sh <script>` (put the commands in a script file;
+  `$variables` in an inline command do not survive the trip through wsl.exe).
+  WSL has no tcpdump, ethtool or strace installed, so it validates checks, not
+  the learner-facing steps in lessons (do not put those tools in a lab's
+  `REQUIRES` unless its checks need them). The learner works in the VM, not in
+  WSL.
+- Tool output differs between iproute2 versions. Known: `ip -j neigh` prints
+  states uppercase (`Node.neigh()` lowercases them), and iproute2 6.1 prints a
+  bridge's own ID in the root ID field of `ip -d link show br0`; read
+  `/sys/class/net/<br>/bridge/root_id` instead.
 - Runner code is Python standard library only. Do not add dependencies.
 
 ## Writing labs
@@ -20,7 +35,16 @@ A lab is `labs/<NN-module>/<NN-name>/` containing:
 - `lab.py`: `TITLE`, optional `REQUIRES` (tool names), `build(net)`,
   `checks(net, c)`, optional `show(net)`. API is in `lib/netlab/core.py`
   (`Net`, `Node`) and `lib/netlab/checks.py` (`Checker`, `ping`, `capture`,
-  `inject`, `running`, `wait_for`).
+  `inject`, `running`, `wait_for`, and the `ipv4()` / `icmp()` frame parsers).
+  Routed topologies: `net.router()` (a node with forwarding on),
+  `net.chain()`, `net.autoroute()` (static routes for everything built so
+  far). `net.choose(key, options)` makes a per-run random choice and keeps it
+  in `net.data`, for planted faults and randomised parameters.
+  `node.spawn()` starts a daemon that `netlab down` kills; `lib/netlab/ra.py`
+  (router advertisements) and `lib/netlab/xfer.py` (a TCP transfer service)
+  are run that way. `node.routes()` / `node.route_get()` read routes as JSON.
+- `net.node()` sets `rp_filter` to 0 in every namespace so that labs do not
+  depend on the distribution's default; a lab that wants the filter sets it.
 - `lesson.md` with sections in this order: Why this matters / Concepts /
   In the kernel and in C / Lab / Review questions / Going deeper.
 - For C exercises: `Makefile` containing `include ../../common.mk`, a skeleton
@@ -42,5 +66,6 @@ Rules:
 
 ## Scope
 
-Modules 0-16 as listed in README.md. Bluetooth/BLE and cellular are deferred
-until those are done.
+Modules 0-16 as listed in README.md; 0-5 are written. `docs/PLAN.md` lists the
+labs still to write, the runner changes they need, and the build order.
+Bluetooth/BLE and cellular are deferred until those are done.

@@ -180,16 +180,23 @@ def cmd_selftest(args):
             mod.build(net)
             net.save()
             solve = SOLUTIONS / lab_id / "solve.sh"
-            if solve.exists():
+            if solve.exists() and not args.unsolved:
                 r = sh(["bash", "-e", str(solve)], timeout=120)
                 if not r.ok:
                     print(red(f"  solve.sh failed: {(r.err or r.out).strip()}"))
-            ok = run_checks(net, mod, Checker(lab_id, solution=True, auto=True, record=False))
+            ok = run_checks(net, mod, Checker(lab_id, solution=not args.unsolved, auto=True, record=False))
         except Exception:
             traceback.print_exc()
         finally:
             net.destroy()
         results.append((lab_id, ok))
+    if args.unsolved:
+        # Nothing was solved, so a lab that has tasks should fail. A pass here means
+        # its checks cannot tell done from not done (question-only labs excepted).
+        print("\n" + bold("selftest summary (unsolved: labs with tasks should fail)"))
+        for lab_id, ok in results:
+            print(f"  {red('PASSES UNSOLVED') if ok else green('fails as it should')}  {short_id(lab_id):<5} {lab_id}")
+        return
     print("\n" + bold("selftest summary"))
     for lab_id, ok in results:
         print(f"  {green('pass') if ok else red('FAIL')}  {short_id(lab_id):<5} {lab_id}")
@@ -222,6 +229,8 @@ def main():
     p.set_defaults(fn=cmd_reset)
     p = sub.add_parser("selftest", help="run every lab against its reference solution")
     p.add_argument("lab", nargs="?")
+    p.add_argument("--unsolved", action="store_true",
+                   help="run the checks against untouched labs and skeletons; they should fail")
     p.set_defaults(fn=cmd_selftest)
 
     args = ap.parse_args()

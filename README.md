@@ -24,7 +24,7 @@ The labs need a real Linux kernel and root. The course is developed against a
 Debian 13 VM.
 
 ```sh
-sudo apt install build-essential iproute2 iputils-ping tcpdump tshark ethtool python3 procps less
+sudo apt install build-essential iproute2 iputils-ping tcpdump tshark ethtool python3 procps less strace
 chmod +x netlab
 sudo ln -s "$PWD/netlab" /usr/local/bin/netlab     # optional, lets you type `netlab` anywhere
 ```
@@ -62,8 +62,8 @@ there to build while you iterate; `netlab check` rebuilds it for you.
 | 1 | Ethernet: frames, MAC addresses, AF_PACKET, promiscuous mode, offloads, VLAN tags | written |
 | 2 | Switching and bridging: learning, flooding, FDB, Linux bridge, VLAN-aware bridging, STP | written |
 | 3 | ARP and neighbours: ARP, neighbour table, proxy and gratuitous ARP, spoofing, NDP | written |
-| 4 | IPv4 and IPv6: headers, subnetting, fragmentation, ICMP, path MTU, SLAAC | planned |
-| 5 | Routing: longest-prefix match, tables, policy routing, forwarding, rp_filter, ECMP | planned |
+| 4 | IPv4 and IPv6: headers, subnetting, fragmentation, ICMP, path MTU, SLAAC | written |
+| 5 | Routing: longest-prefix match, tables, policy routing, forwarding, rp_filter, netlink, ECMP | written |
 | 6 | Transport: UDP, TCP state machine and windows, sockets API in depth | planned |
 | 7 | Unicast, broadcast, multicast: IGMP/MLD, snooping, multicast routing, mDNS/SSDP | planned |
 | 8 | Netfilter and NAT: hooks, nftables, conntrack, the packet path through the kernel | planned |
@@ -85,7 +85,8 @@ CLIs, application protocols, QoS beyond an introduction.
 
 ```
 netlab               the command
-lib/netlab/          runner: topology builder, check helpers, sniffer/injector
+lib/netlab/          runner: topology builder, check helpers, sniffer/injector,
+                     and small services labs run inside nodes (ra.py, xfer.py)
 labs/<module>/<lab>/ lesson.md, lab.py, and any C skeletons
 labs/common.mk       build rules shared by C exercises
 solutions/           reference C programs and solve.sh answer keys
