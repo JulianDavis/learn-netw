@@ -1,9 +1,10 @@
 # Plan for modules 4-16
 
-Modules 0-5 are written and pass `netlab selftest`. This document lists the
-labs still to write, the runner work they need, the order to build them in, and
-the decisions that are still open. Batch A (modules 4 and 5) is done and
-awaiting feedback; batch B is next.
+Modules 0-7 are written and pass `netlab selftest` (lab 6.3 excepted, see
+module 6). This document lists the labs still to write, the runner work they
+need, the order to build them in, and the decisions that are still open.
+Batches A (modules 4 and 5) and B (modules 6 and 7) are done and awaiting
+feedback; batch C is next.
 
 Lab lists are the intended scope, not a contract. A lab may be split or merged
 when it is written, but a topic listed here should not silently disappear.
@@ -19,7 +20,7 @@ handed over for feedback before the next one starts.
 | Batch | Modules | Why this order |
 |---|---|---|
 | A (done) | 4 IPv4/IPv6, 5 Routing | Everything later needs routed topologies |
-| B | 6 Transport, 7 Multicast | Complete the protocol basics |
+| B (done) | 6 Transport, 7 Multicast | Complete the protocol basics |
 | C | 8 Netfilter/NAT, 10 Virtual devices | Needed by tunnels, VPNs and the capstone |
 | D | 11 Tunnels, 12 VPNs | Build directly on TUN/TAP and routing |
 | E | 14 Support protocols | Small, self-contained; needed by the capstone |
@@ -36,10 +37,12 @@ things it explains, and it is the first module that can crash the VM.
 | Change | Needed by | Notes |
 |---|---|---|
 | `net.router()` and a chain/triangle topology helper | 4, 5 onward | **Done**: `net.router()`, `net.chain()`, `net.autoroute()`. No triangle helper; labs that need one build it from `net.link()` |
-| `services` helper: start a daemon in a node, track it, stop it on `down` | 5 (optional FRR), 13, 14, 16 | **Done** as `Node.spawn()`; logs under `/run/netlab`. Used so far for `ra.py` (4.5) and `xfer.py` (4.6); dnsmasq, hostapd, wpa_supplicant still to come |
+| `services` helper: start a daemon in a node, track it, stop it on `down` | 5 (optional FRR), 13, 14, 16 | **Done** as `Node.spawn()`; logs under `/run/netlab`. Used so far for `ra.py` (4.5), `xfer.py` (4.6), `tcpsvc.py` / `udpsvc.py` (module 6, 7.1), `mcast.py` (7.2-7.4) and `disco.py` (7.5); dnsmasq, hostapd, wpa_supplicant still to come |
+| A TCP service configured by a file and reloaded on `SIGHUP` | 6.6, later break/fix labs | **Done** as `start_service()` in `checks.py` (runs `tcpsvc.py serve`) |
+| `selftest` status for a C lab without a reference program | 6.3 | **Done**: "no reference solution", topology built, checks not run; does not fail the run |
 | Per-lab environment gate (`NEEDS = ["kmod:mac80211_hwsim", "pkg:hostapd"]`) | 9, 13, 15 | `up` refuses with a clear message; `selftest` reports "skipped", not "fail" |
 | Fault planting with a per-run random choice stored in `net.data` | every break/fix lab | **Done** as `net.choose(key, options)`. So a break/fix lab is not the same puzzle twice |
-| `capture()` filters and a pcap fixture loader | 6, 13, 15 | Some labs ship a capture file to analyse instead of live traffic |
+| `capture()` filters and a pcap fixture loader | 13, 15 | Some labs ship a capture file to analyse instead of live traffic. Module 6 did not need it; it got `udp()`, `tcp()` and `igmp()` frame parsers instead |
 | WiFi nodes: create hwsim radios and move each phy into a namespace | 13, 16 | `iw phy <phy> set netns name <ns>`; teardown must unload or reclaim radios |
 | Staged labs: start a lab from the solved state of the previous one | 16 | Runs the earlier stages' `solve.sh` in order during `up` |
 | `netlab doctor`: report missing packages and kernel modules for all labs | all | Replaces guessing from a failed `up` |
@@ -81,6 +84,13 @@ decisions).
 | 6.5 The sockets API in depth | C | `echod` with `epoll`: backlog and the SYN queue, `SO_REUSEADDR` / `SO_REUSEPORT`, `SO_BINDTODEVICE`, non-blocking connect, partial writes |
 | 6.6 Break/fix: the service is up but clients cannot connect | B | Wrong bind address, full backlog, MSS/MTU mismatch |
 
+As built: 6.3 ships a program frame (argument parsing and output format) and
+no reference solution, so its checks have not been run against a passing
+program; the lesson covers the protocol behaviour and the defender's view.
+6.5's test clients are `lib/netlab/echotest.py`. 6.6's three faults are dealt
+to the three servers at random; the MSS fault is a route `advmss` above the
+interface MTU.
+
 ## Module 7: Unicast, broadcast, multicast
 
 | Lab | Type | Content |
@@ -90,6 +100,13 @@ decisions).
 | 7.3 IGMP snooping and the bridge multicast table | K O | Flooded vs pruned multicast, the querier, `bridge mdb`, why multicast breaks on a snooping switch with no querier |
 | 7.4 Multicast routing | C | `minimroute`: `MRT_INIT`, virtual interfaces and a static forwarding entry; PIM explained as a concept |
 | 7.5 Service discovery: mDNS and SSDP | C | `mdnsq`: query and parse responses from simulated devices; what these protocols leak about an embedded device |
+
+As built (the module's directory is `07-cast`): 7.1 is one program, `bfind`,
+plus a configuration task (`bc_forwarding` on a router). 7.3 starts from a
+planted fault: `mcast_flood off` on every port and no querier. 7.4 installs
+(S,G) entries on demand from `IGMPMSG_NOCACHE` upcalls rather than one static
+entry. 7.5 includes a device that answers with ten malformed DNS messages,
+which the parser has to survive. MLD is described in 7.2 but has no task.
 
 ## Module 8: Netfilter and NAT
 

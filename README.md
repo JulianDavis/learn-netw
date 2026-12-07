@@ -54,6 +54,11 @@ there to build while you iterate; `netlab check` rebuilds it for you.
 `netlab check --solution` runs the checks against the reference C program, and
 `netlab selftest` runs every lab end to end against its reference solution.
 
+Lab 6.3 (`synscan`) has no reference program: its skeleton only parses
+arguments and prints results, and `selftest` reports "no reference solution"
+for it. Once your own `synscan.c` passes `netlab check`, copy it to
+`solutions/06-transport/03-synscan/` and `selftest` covers that lab too.
+
 ## Course outline
 
 | # | Module | Status |
@@ -64,8 +69,8 @@ there to build while you iterate; `netlab check` rebuilds it for you.
 | 3 | ARP and neighbours: ARP, neighbour table, proxy and gratuitous ARP, spoofing, NDP | written |
 | 4 | IPv4 and IPv6: headers, subnetting, fragmentation, ICMP, path MTU, SLAAC | written |
 | 5 | Routing: longest-prefix match, tables, policy routing, forwarding, rp_filter, netlink, ECMP | written |
-| 6 | Transport: UDP, TCP state machine and windows, sockets API in depth | planned |
-| 7 | Unicast, broadcast, multicast: IGMP/MLD, snooping, multicast routing, mDNS/SSDP | planned |
+| 6 | Transport: UDP, TCP state machine and windows, sockets API in depth | written |
+| 7 | Unicast, broadcast, multicast: IGMP/MLD, snooping, multicast routing, mDNS/SSDP | written |
 | 8 | Netfilter and NAT: hooks, nftables, conntrack, the packet path through the kernel | planned |
 | 9 | Kernel internals: sk_buff, net_device, NAPI, qdiscs, netlink, XDP/eBPF | planned |
 | 10 | Virtual devices: TUN/TAP, macvlan/ipvlan, bonding, VRF | planned |
@@ -86,7 +91,8 @@ CLIs, application protocols, QoS beyond an introduction.
 ```
 netlab               the command
 lib/netlab/          runner: topology builder, check helpers, sniffer/injector,
-                     and small services labs run inside nodes (ra.py, xfer.py)
+                     and small services labs run inside nodes (ra.py, xfer.py,
+                     tcpsvc.py, udpsvc.py, echotest.py, mcast.py, disco.py)
 labs/<module>/<lab>/ lesson.md, lab.py, and any C skeletons
 labs/common.mk       build rules shared by C exercises
 solutions/           reference C programs and solve.sh answer keys

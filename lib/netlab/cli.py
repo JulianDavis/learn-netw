@@ -180,11 +180,20 @@ def cmd_selftest(args):
             mod.build(net)
             net.save()
             solve = SOLUTIONS / lab_id / "solve.sh"
-            if solve.exists() and not args.unsolved:
-                r = sh(["bash", "-e", str(solve)], timeout=120)
-                if not r.ok:
-                    print(red(f"  solve.sh failed: {(r.err or r.out).strip()}"))
-            ok = run_checks(net, mod, Checker(lab_id, solution=not args.unsolved, auto=True, record=False))
+            missing = [src.name for src in sorted((LABS / lab_id).glob("*.c"))
+                       if not (SOLUTIONS / lab_id / src.name).exists()]
+            if missing and not args.unsolved:
+                # A C lab whose reference program has not been written: there is
+                # nothing to run the checks against. The topology was still built.
+                print(dim(f"  no reference solution ({', '.join(missing)} is not in "
+                          f"solutions/{lab_id}/): topology built, checks not run"))
+                ok = None
+            else:
+                if solve.exists() and not args.unsolved:
+                    r = sh(["bash", "-e", str(solve)], timeout=120)
+                    if not r.ok:
+                        print(red(f"  solve.sh failed: {(r.err or r.out).strip()}"))
+                ok = run_checks(net, mod, Checker(lab_id, solution=not args.unsolved, auto=True, record=False))
         except Exception:
             traceback.print_exc()
         finally:
@@ -199,8 +208,9 @@ def cmd_selftest(args):
         return
     print("\n" + bold("selftest summary"))
     for lab_id, ok in results:
-        print(f"  {green('pass') if ok else red('FAIL')}  {short_id(lab_id):<5} {lab_id}")
-    if not all(ok for _, ok in results):
+        status = dim("no reference solution") if ok is None else green("pass") if ok else red("FAIL")
+        print(f"  {status}  {short_id(lab_id):<5} {lab_id}")
+    if any(ok is False for _, ok in results):
         sys.exit(1)
 
 

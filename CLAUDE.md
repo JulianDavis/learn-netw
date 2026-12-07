@@ -27,6 +27,9 @@ README.md has the outline and usage.
   bridge's own ID in the root ID field of `ip -d link show br0`; read
   `/sys/class/net/<br>/bridge/root_id` instead.
 - Runner code is Python standard library only. Do not add dependencies.
+- When generating C or shell files from a script, write the generator with a
+  file-writing tool, not a shell heredoc: a `\n` inside a C string literal
+  comes out of a heredoc-fed Python script as a real newline.
 
 ## Writing labs
 
@@ -35,14 +38,21 @@ A lab is `labs/<NN-module>/<NN-name>/` containing:
 - `lab.py`: `TITLE`, optional `REQUIRES` (tool names), `build(net)`,
   `checks(net, c)`, optional `show(net)`. API is in `lib/netlab/core.py`
   (`Net`, `Node`) and `lib/netlab/checks.py` (`Checker`, `ping`, `capture`,
-  `inject`, `running`, `wait_for`, and the `ipv4()` / `icmp()` frame parsers).
+  `inject`, `running`, `wait_for`, `start_service`, and the `ipv4()` /
+  `icmp()` / `udp()` / `tcp()` / `igmp()` frame parsers).
   Routed topologies: `net.router()` (a node with forwarding on),
   `net.chain()`, `net.autoroute()` (static routes for everything built so
   far). `net.choose(key, options)` makes a per-run random choice and keeps it
   in `net.data`, for planted faults and randomised parameters.
-  `node.spawn()` starts a daemon that `netlab down` kills; `lib/netlab/ra.py`
-  (router advertisements) and `lib/netlab/xfer.py` (a TCP transfer service)
-  are run that way. `node.routes()` / `node.route_get()` read routes as JSON.
+  `node.spawn()` starts a daemon that `netlab down` kills. The helpers in
+  `lib/netlab/` run that way: `ra.py` (router advertisements), `xfer.py` (a
+  TCP transfer service), `tcpsvc.py` (a TCP service configured by a file,
+  with echo/close/reset/hold modes, that reloads on SIGHUP, and its test
+  client; start the service with `start_service()`), `udpsvc.py` (UDP echo and discovery
+  responders), `echotest.py` (test clients for an echo server), `mcast.py`
+  (multicast sender and receiver), `disco.py` (mDNS responders, including one
+  that sends malformed answers, and SSDP devices).
+  `node.routes()` / `node.route_get()` read routes as JSON.
 - `net.node()` sets `rp_filter` to 0 in every namespace so that labs do not
   depend on the distribution's default; a lab that wants the filter sets it.
 - `lesson.md` with sections in this order: Why this matters / Concepts /
@@ -58,7 +68,11 @@ Rules:
   `net.lan()` (or registered with `net.adopt()`), so `netlab down` cleans up.
 - Checks verify outcomes on the live network (kernel state, captured frames,
   program output), not the commands the learner typed.
-- Every lab must pass `netlab selftest`.
+- Every lab must pass `netlab selftest`. The one exception is lab 6.3
+  (`synscan`), which ships a program frame and no reference solution:
+  `selftest` reports "no reference solution" for a C lab whose program is
+  missing from `solutions/`, and `selftest --unsolved` must still fail it.
+  The learner writes that program; do not add a reference for it.
 - Lessons explain from first principles without assuming a CS degree, but do not
   simplify the C or systems content: name the structs, syscalls, constants and
   kernel functions, and say what the thing looks like in a disassembler.
@@ -66,6 +80,6 @@ Rules:
 
 ## Scope
 
-Modules 0-16 as listed in README.md; 0-5 are written. `docs/PLAN.md` lists the
+Modules 0-16 as listed in README.md; 0-7 are written. `docs/PLAN.md` lists the
 labs still to write, the runner changes they need, and the build order.
 Bluetooth/BLE and cellular are deferred until those are done.

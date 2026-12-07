@@ -262,6 +262,156 @@ def icmp(frame):
     return ICMP(ip)
 
 
+def _pseudo(ip, proto, segment):
+    """The pseudo-header UDP and TCP checksums cover, followed by the segment."""
+    addrs = bytes(int(x) for x in (ip.src + "." + ip.dst).split("."))
+    return addrs + bytes([0, proto]) + len(segment).to_bytes(2, "big") + segment
+
+
+class UDP:
+    """The UDP datagram in an unfragmented IPv4 packet. Use udp(frame).
+
+    checksum_ok is only meaningful for packets a program built itself: the
+    kernel leaves the checksum of what it sends over veth to "the hardware"
+    (lab 1.3), so kernel-built datagrams look wrong in a capture.
+    """
+
+    def __init__(self, ip):
+        u = ip.payload
+        self.ip = ip
+        self.sport, self.dport, self.length, self.checksum = (
+            int.from_bytes(u[i:i + 2], "big") for i in (0, 2, 4, 6))
+        self.data = u[8:self.length]
+        self.checksum_ok = self.checksum != 0 and csum16(_pseudo(ip, 17, u[:self.length])) == 0
+
+    def __repr__(self):
+        return f"<udp {self.ip.src}:{self.sport} > {self.ip.dst}:{self.dport} len {len(self.data)}>"
+
+
+def udp(frame):
+    ip = ipv4(frame)
+    if not ip or ip.proto != 17 or ip.frag_off or len(ip.payload) < 8:
+        return None
+    return UDP(ip)
+
+
+class TCP:
+    """The TCP segment in an unfragmented IPv4 packet. Use tcp(frame).
+
+    `options` holds what was found: mss, wscale, sack_perm, ts (val, ecr) and
+    sack (a list of (left, right) edges). See UDP about checksum_ok.
+    """
+
+    FIN, SYN, RST, PSH, ACK, URG = 1, 2, 4, 8, 16, 32
+
+    def __init__(self, ip):
+        t = ip.payload
+        self.ip = ip
+        self.sport = int.from_bytes(t[0:2], "big")
+        self.dport = int.from_bytes(t[2:4], "big")
+        self.seq = int.from_bytes(t[4:8], "big")
+        self.ack = int.from_bytes(t[8:12], "big")
+        self.doff = (t[12] >> 4) * 4
+        self.flags = t[13]
+        self.window = int.from_bytes(t[14:16], "big")
+        self.checksum_ok = csum16(_pseudo(ip, 6, t)) == 0
+        self.data = t[self.doff:]
+        self.options = {}
+        o, end = 20, min(self.doff, len(t))
+        while o < end:
+            kind = t[o]
+            if kind == 0:
+                break
+            if kind == 1:
+                o += 1
+                continue
+            if o + 1 >= end or t[o + 1] < 2:
+                break
+            val = t[o + 2:o + t[o + 1]]
+            if kind == 2 and len(val) == 2:
+                self.options["mss"] = int.from_bytes(val, "big")
+            elif kind == 3 and len(val) == 1:
+                self.options["wscale"] = val[0]
+            elif kind == 4:
+                self.options["sack_perm"] = True
+            elif kind == 5:
+                self.options["sack"] = [(int.from_bytes(val[i:i + 4], "big"),
+                                         int.from_bytes(val[i + 4:i + 8], "big"))
+                                        for i in range(0, len(val) - 7, 8)]
+            elif kind == 8 and len(val) == 8:
+                self.options["ts"] = (int.from_bytes(val[:4], "big"), int.from_bytes(val[4:], "big"))
+            o += t[o + 1]
+
+    def has(self, *flags):
+        """True if exactly these flags (of FIN SYN RST ACK) are set: has(TCP.SYN, TCP.ACK)."""
+        return self.flags & 0x17 == sum(flags)
+
+    def __repr__(self):
+        names = "".join(n for bit, n in ((2, "S"), (1, "F"), (4, "R"), (8, "P"), (16, ".")) if self.flags & bit)
+        return (f"<tcp {self.ip.src}:{self.sport} > {self.ip.dst}:{self.dport} [{names}] "
+                f"seq {self.seq} ack {self.ack} win {self.window} len {len(self.data)}>")
+
+
+def tcp(frame):
+    ip = ipv4(frame)
+    if not ip or ip.proto != 6 or ip.frag_off or len(ip.payload) < 20:
+        return None
+    return TCP(ip)
+
+
+class IGMP:
+    """An IGMP message. Use igmp(frame).
+
+    type: 0x11 query, 0x12 v1 report, 0x16 v2 report, 0x17 v2 leave, 0x22 v3 report.
+    `group` is the group field of a query, v1/v2 report or leave. `records` is
+    the list of (record type, group, [sources]) in a v3 report; record types
+    1-6 are MODE_IS_INCLUDE, MODE_IS_EXCLUDE, CHANGE_TO_INCLUDE,
+    CHANGE_TO_EXCLUDE, ALLOW_NEW_SOURCES, BLOCK_OLD_SOURCES.
+    """
+
+    def __init__(self, ip):
+        m = ip.payload
+        self.ip = ip
+        self.type = m[0]
+        self.checksum_ok = csum16(m) == 0
+        self.group, self.records = None, []
+        quad = lambda b: ".".join(str(x) for x in b)
+        if self.type == 0x22:
+            o = 8
+            for _ in range(int.from_bytes(m[6:8], "big")):
+                if o + 8 > len(m):
+                    break
+                rtype, aux, nsrc = m[o], m[o + 1], int.from_bytes(m[o + 2:o + 4], "big")
+                srcs = [quad(m[o + 8 + 4 * i:o + 12 + 4 * i]) for i in range(nsrc)]
+                self.records.append((rtype, quad(m[o + 4:o + 8]), srcs))
+                o += 8 + 4 * nsrc + 4 * aux
+        else:
+            self.group = quad(m[4:8])
+
+    def joins(self, group):
+        """True if this message reports membership of `group`."""
+        if self.type in (0x12, 0x16):
+            return self.group == group
+        return any(g == group and (rt in (2, 4) or (rt in (1, 5) and srcs))
+                   for rt, g, srcs in self.records)
+
+    def leaves(self, group):
+        if self.type == 0x17:
+            return self.group == group
+        return any(g == group and rt == 3 and not srcs
+                   for rt, g, srcs in self.records)
+
+    def __repr__(self):
+        return f"<igmp type 0x{self.type:02x} {self.group or self.records} {self.ip.src} > {self.ip.dst}>"
+
+
+def igmp(frame):
+    ip = ipv4(frame)
+    if not ip or ip.proto != 2 or len(ip.payload) < 8:
+        return None
+    return IGMP(ip)
+
+
 def capture(node, ifname, during=None, settle=0.4, max_seconds=15):
     """Sniff `ifname` inside `node` while `during()` runs; return a list of Frames.
 
@@ -288,6 +438,22 @@ def inject(node, ifname, *frames):
     r = node.run([sys.executable, HERE / "inject.py", ifname] + [f.hex() for f in frames])
     if not r.ok:
         raise LabError(f"cannot inject on {node.name}:{ifname}: {r.err.strip()}")
+
+
+def start_service(node, name, **conf):
+    """Run lib/netlab/tcpsvc.py inside `node` with the given settings (bind,
+    port, backlog, mode). Returns the path of its config file, which the
+    service re-reads on SIGHUP."""
+    from .core import STATE_DIR
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    path = STATE_DIR / f"{node.name}-{name}.conf"
+    path.write_text("".join(f"{k} = {v}" + chr(10) for k, v in dict(name=name, **conf).items()))
+    node.spawn([sys.executable, HERE / "tcpsvc.py", "serve", path], name=name)
+    # Return only once the service has printed its first line: by then it has
+    # installed its SIGHUP handler, so a reload sent straight away is not fatal.
+    log = STATE_DIR / f"{node.name}-{name}.log"
+    wait_for(lambda: log.exists() and log.stat().st_size > 0, timeout=5, interval=0.05)
+    return path
 
 
 @contextmanager
