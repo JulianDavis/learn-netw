@@ -77,7 +77,7 @@ for it. Once your own `synscan.c` passes `netlab check`, copy it to
 | 11 | Tunnels and overlays: IPIP, GRE, L2TP, VXLAN, Geneve, MTU | written |
 | 12 | VPNs: WireGuard, IPsec, OpenVPN's model, split tunnelling | written |
 | 13 | WiFi (802.11): frame types, association, 4-way handshake, monitor mode, nl80211 | planned |
-| 14 | Support protocols: DHCP, DNS, LLDP, NTP, PPPoE | planned |
+| 14 | Support protocols: DHCP, DNS, LLDP, NTP, PPPoE | written |
 | 15 | Embedded devices: switch chips and DSA, offload, OpenWrt, U-Boot, network code in firmware | planned |
 | 16 | Capstone: build a home router from scratch, then diagnose a set of broken networks | planned |
 
@@ -93,7 +93,8 @@ netlab               the command
 lib/netlab/          runner: topology builder, check helpers, sniffer/injector,
                      and small services labs run inside nodes (ra.py, xfer.py,
                      tcpsvc.py, udpsvc.py, echotest.py, mcast.py, disco.py,
-                     vpnpeer.py)
+                     vpnpeer.py, dhcpd.py, dnsd.py, lldp.py, ntpd.py,
+                     pppoe.py)
                      and tools for the learner (probe.py: one TCP or UDP
                      probe; ct.py: list or flush the conntrack table;
                      dns.py: a small resolver and a lookup client;

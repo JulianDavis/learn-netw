@@ -23,7 +23,7 @@ handed over for feedback before the next one starts.
 | B (done) | 6 Transport, 7 Multicast | Complete the protocol basics |
 | C (done) | 8 Netfilter/NAT, 10 Virtual devices | Needed by tunnels, VPNs and the capstone |
 | D (done) | 11 Tunnels, 12 VPNs | Build directly on TUN/TAP and routing |
-| E | 14 Support protocols | Small, self-contained; needed by the capstone |
+| E (done) | 14 Support protocols | Small, self-contained; needed by the capstone |
 | F | 9 Kernel internals | First batch that must run in the VM, not WSL |
 | G | 13 WiFi | Needs the largest runner change (simulated radios) |
 | H | 15 Embedded devices | Depends on almost everything above |
@@ -37,7 +37,7 @@ things it explains, and it is the first module that can crash the VM.
 | Change | Needed by | Notes |
 |---|---|---|
 | `net.router()` and a chain/triangle topology helper | 4, 5 onward | **Done**: `net.router()`, `net.chain()`, `net.autoroute()`. No triangle helper; labs that need one build it from `net.link()` |
-| `services` helper: start a daemon in a node, track it, stop it on `down` | 5 (optional FRR), 13, 14, 16 | **Done** as `Node.spawn()`; logs under `/run/netlab`. Used so far for `ra.py` (4.5), `xfer.py` (4.6), `tcpsvc.py` / `udpsvc.py` (module 6, 7.1), `mcast.py` (7.2-7.4) and `disco.py` (7.5); dnsmasq, hostapd, wpa_supplicant still to come |
+| `services` helper: start a daemon in a node, track it, stop it on `down` | 5 (optional FRR), 13, 14, 16 | **Done** as `Node.spawn()`; logs under `/run/netlab`. Used for `ra.py` (4.5), `xfer.py` (4.6), `tcpsvc.py` / `udpsvc.py` (module 6, 7.1), `mcast.py` (7.2-7.4), `disco.py` (7.5), the VPN peers (12), and module 14's `dhcpd.py`, `dnsd.py`, `lldp.py`, `ntpd.py`, `pppoe.py` (each a server/peer the lab runs); hostapd, wpa_supplicant still to come |
 | A TCP service configured by a file and reloaded on `SIGHUP` | 6.6, later break/fix labs | **Done** as `start_service()` in `checks.py` (runs `tcpsvc.py serve`) |
 | One-shot TCP and UDP probes with a fixed vocabulary of outcomes | 8, 10 onward | **Done**: `tcp_probe()` / `udp_probe()` in `checks.py`, running `probe.py`, which the learner uses too. `start_service()` gained `greet=` so that a service can say which node it is |
 | Reading and flushing the conntrack table without conntrack-tools | 8.3, 8.6 | **Done** as `ct.py list` / `ct.py flush` (ctnetlink over a raw netlink socket) |
@@ -240,13 +240,16 @@ appendix covers repeating the capture labs with a real USB adapter.
 
 ## Module 14: Support protocols
 
+All written and passing `selftest` both ways (14.5 is question-only, so it
+passes unsolved, like 0.2/0.3). As-built program names in the right column.
+
 | Lab | Type | Content |
 |---|---|---|
-| 14.1 DHCP | O C | The four-message exchange, options, relay; `minidhcp` client that obtains and applies a lease |
-| 14.2 DNS | O C | Wire format, compression pointers, recursion vs iteration; `dnsq` that builds a query and parses the answer |
-| 14.3 LLDP | C | `lldpd-lite`: send and parse TLVs; what link-layer discovery reveals about a network |
-| 14.4 NTP | C | `sntp`: the 48-byte packet, offset and delay calculation |
-| 14.5 PPPoE | O | Discovery and session stages, PPP LCP/IPCP, the 8-byte overhead and its MTU consequence |
+| 14.1 DHCP | O C | The four-message exchange, options, relay; `minidhcp` obtains a lease and applies it with `SIOCSIFADDR`/`SIOCSIFNETMASK`/`SIOCADDRT`. A rogue server and a relay are on the lab LAN. Helper `dhcpd.py` (server, relay, client) |
+| 14.2 DNS | O C | Wire format (parser reused from 7.5), recursion vs iteration; `dnsq SERVER NAME` and `dnsq -i ROOT NAME` (resolve from the root, following referrals and CNAMEs), TC→TCP, an off-path forger. Helper `dnsd.py` (authoritative, recursive, forge). Kept 12.4's `dns.py` separate |
+| 14.3 LLDP | C | `minilldp`: `AF_PACKET`, `PACKET_ADD_MEMBERSHIP` for 01:80:c2:00:00:0e, TLV send/parse, a neighbour table; malformed frames from a peer. Helper `lldp.py` |
+| 14.4 NTP | C | `sntp`: the 48-byte packet, four timestamps, offset and delay; rejects wrong-origin/wrong-mode/short/unsync/KoD. Helper `ntpd.py` keeps a user-space clock offset (the clock is not per-namespace). Uses `netem` on the router for realistic, asymmetric delay |
+| 14.5 PPPoE | O | Discovery and session stages, LCP/PAP/IPCP, cleartext PAP password, the 8-byte overhead and MTU 1492. Question-only (no C): both ends simulated in `pppoe.py` with `AF_PACKET`, since the WSL kernel has no `AF_PPPOX` |
 
 ## Module 15: Embedded devices
 

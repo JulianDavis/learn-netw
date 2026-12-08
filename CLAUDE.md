@@ -60,7 +60,15 @@ A lab is `labs/<NN-module>/<NN-name>/` containing:
   (multicast sender and receiver), `disco.py` (mDNS responders, including one
   that sends malformed answers, and SSDP devices), `vpnpeer.py` (the other
   end of lab 12.2's toy VPN and the tester that forges and replays
-  datagrams).
+  datagrams), and the module 14 servers: `dhcpd.py` (a DHCP server, a
+  relay agent and a client, with a `faults` list that makes the server
+  send replies a client must reject), `dnsd.py` (an authoritative server,
+  a recursive resolver, and `forge`, an on-path answer forger -- separate
+  from 12.4's `dns.py`, which stays), `lldp.py` (an LLDP station, and the
+  TLV builders/parsers the checks use), `ntpd.py` (NTP servers that keep a
+  user-space clock offset and can misbehave per `mode`, since the clock is
+  not per-namespace) and `pppoe.py` (a software access concentrator and
+  client, both ends of lab 14.5).
   Four more are tools that lessons hand to the learner as well: `probe.py`
   (one TCP connection or UDP datagram, IPv4 or IPv6, reporting open /
   refused / unreachable / timeout or the reply; `tcp_probe()` and
@@ -105,6 +113,6 @@ Rules:
 
 ## Scope
 
-Modules 0-16 as listed in README.md; 0-8 and 10-12 are written. `docs/PLAN.md` lists the
+Modules 0-16 as listed in README.md; 0-8, 10-12 and 14 are written. `docs/PLAN.md` lists the
 labs still to write, the runner changes they need, and the build order.
 Bluetooth/BLE and cellular are deferred until those are done.
