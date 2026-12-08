@@ -2,7 +2,8 @@
 """One connection attempt or one datagram, with the outcome on one line.
 
     probe.py tcp HOST PORT [TIMEOUT] [SOURCE_PORT]
-        Connect, read what the service says first, close. Prints one of
+        Connect, read what the service says first, close. HOST is an IPv4
+        or IPv6 address. Prints one of
             open <first line received>
             refused         (a RST came back)
             unreachable     (an ICMP error came back)
@@ -29,12 +30,13 @@ def main():
     rest = a[3:] if a[0] == "tcp" else a[4:]
     timeout = float(rest[0]) if rest else 2.0
     sport = int(rest[1]) if len(rest) > 1 else 0
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM if a[0] == "tcp" else socket.SOCK_DGRAM)
+    v6 = ":" in a[1]
+    s = socket.socket(socket.AF_INET6 if v6 else socket.AF_INET, socket.SOCK_STREAM if a[0] == "tcp" else socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.settimeout(timeout)
     try:
         if sport:
-            s.bind(("0.0.0.0", sport))
+            s.bind(("::" if v6 else "0.0.0.0", sport))
         s.connect((a[1], int(a[2])))
         if a[0] == "tcp":
             try:

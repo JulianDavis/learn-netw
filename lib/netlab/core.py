@@ -11,6 +11,7 @@ import os
 import random
 import re
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -21,6 +22,7 @@ STATE_DIR = Path("/run/netlab")
 STATE_FILE = STATE_DIR / "state.json"
 PROGRESS_FILE = REPO / ".netlab" / "progress.json"
 NETNS_DIR = Path("/run/netns")
+ETC_NETNS = Path("/etc/netns")     # per-namespace /etc files, see Node.etc()
 
 
 class LabError(Exception):
@@ -102,6 +104,18 @@ class Node:
         with open(log, "w") as out:
             return self.popen(argv, stdout=out, stderr=subprocess.STDOUT,
                               stdin=subprocess.DEVNULL, start_new_session=True)
+
+    def etc(self, name, text):
+        """Give this node its own /etc/<name> (resolv.conf, hosts, ...).
+
+        `ip netns exec` mounts every file in /etc/netns/<node>/ over the file
+        of the same name in /etc, for the commands it starts. The directory is
+        on the host, not in the namespace; `netlab down` removes it.
+        """
+        d = ETC_NETNS / self.name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(text)
+        return d / name
 
     def sysctl(self, key, value=None):
         if value is None:
@@ -295,6 +309,29 @@ class Net:
             self.autoroute()
         return nodes
 
+    def site(self, router, host, lan, wan, core="core"):
+        """A site behind a core router: host -- router -- core.
+
+        The router's first interface faces the host (router .1, host .2 of
+        `lan`), its second faces the core (router .1 of `wan`, the core the
+        last host address). The host's default route points to the router and
+        the router's to the core. The core gets no route to `lan`: it is
+        somebody else's network, and getting from one site's LAN to another's
+        across it is what the tunnel and VPN labs are about.
+        Returns (router, host).
+        """
+        r = self.nodes.get(router) or self.router(router)
+        c = self.nodes.get(core) or self.router(core)
+        h = self.node(host)
+        lan4, wan4 = ipaddress.ip_network(lan), ipaddress.ip_network(wan)
+        gw, hip = list(lan4.hosts())[:2]
+        rip, cip = next(wan4.hosts()), wan4.broadcast_address - 1
+        self.link(r, h, a_ip=f"{gw}/{lan4.prefixlen}", b_ip=f"{hip}/{lan4.prefixlen}")
+        self.link(r, c, a_ip=f"{rip}/{wan4.prefixlen}", b_ip=f"{cip}/{wan4.prefixlen}")
+        h.must(f"ip route add default via {gw}")
+        r.must(f"ip route replace default via {cip}")
+        return r, h
+
     def autoroute(self):
         """Install IPv4 static routes so every node can reach every subnet.
 
@@ -401,6 +438,7 @@ class Net:
 
     def destroy(self):
         for name in list(self.nodes) + list(self.adopted):
+            shutil.rmtree(ETC_NETNS / name, ignore_errors=True)     # files made with Node.etc()
             if not (NETNS_DIR / name).exists():
                 continue
             for pid in sh(["ip", "netns", "pids", name]).out.split():

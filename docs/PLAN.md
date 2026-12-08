@@ -1,10 +1,10 @@
 # Plan for modules 4-16
 
-Modules 0-8 and 10 are written and pass `netlab selftest` (lab 6.3 excepted,
-see module 6). This document lists the labs still to write, the runner work they
-need, the order to build them in, and the decisions that are still open.
-Batches A (modules 4 and 5), B (modules 6 and 7) and C (modules 8 and 10) are
-done and awaiting feedback; batch D is next.
+Modules 0-8 and 10-12 are written and pass `netlab selftest` (lab 6.3
+excepted, see module 6). This document lists the labs still to write, the
+runner work they need, the order to build them in, and the decisions that are
+still open. Batches A (modules 4 and 5), B (modules 6 and 7), C (modules 8 and
+10) and D (modules 11 and 12) are done and awaiting feedback; batch E is next.
 
 Lab lists are the intended scope, not a contract. A lab may be split or merged
 when it is written, but a topic listed here should not silently disappear.
@@ -22,7 +22,7 @@ handed over for feedback before the next one starts.
 | A (done) | 4 IPv4/IPv6, 5 Routing | Everything later needs routed topologies |
 | B (done) | 6 Transport, 7 Multicast | Complete the protocol basics |
 | C (done) | 8 Netfilter/NAT, 10 Virtual devices | Needed by tunnels, VPNs and the capstone |
-| D | 11 Tunnels, 12 VPNs | Build directly on TUN/TAP and routing |
+| D (done) | 11 Tunnels, 12 VPNs | Build directly on TUN/TAP and routing |
 | E | 14 Support protocols | Small, self-contained; needed by the capstone |
 | F | 9 Kernel internals | First batch that must run in the VM, not WSL |
 | G | 13 WiFi | Needs the largest runner change (simulated radios) |
@@ -44,6 +44,12 @@ things it explains, and it is the first module that can crash the VM.
 | `selftest` status for a C lab without a reference program | 6.3 | **Done**: "no reference solution", topology built, checks not run; does not fail the run |
 | Per-lab environment gate (`NEEDS = ["kmod:mac80211_hwsim", "pkg:hostapd"]`) | 9, 13, 15 | `up` refuses with a clear message; `selftest` reports "skipped", not "fail" |
 | Fault planting with a per-run random choice stored in `net.data` | every break/fix lab | **Done** as `net.choose(key, options)`. So a break/fix lab is not the same puzzle twice |
+| A site behind a provider's core that has no route to the site's LAN | 11, 12 | **Done** as `net.site(router, host, lan, wan)`; several sites share one `core` |
+| Looking inside encapsulated traffic in a check | 11, 12 | **Done**: `inner_packet()` and `inner_frame()` in `checks.py` turn decapsulated bytes into something `ipv4()`, `icmp()`, `udp()` and `tcp()` accept |
+| WireGuard without wireguard-tools | 12 | **Done** as `wg.py` (generic netlink, Curve25519 in Python) and `wg()`, `wg_keypair()`, `wg_show()` in `checks.py`, which use `wg(8)` when it is installed |
+| A per-node `/etc` file (resolv.conf) | 12.4 | **Done** as `Node.etc(name, text)`: writes `/etc/netns/<node>/<name>` on the host; `netlab down` removes the directory |
+| A resolver and a lookup client | 12.4 | **Done** as `dns.py serve` / `dns.py query` (A records only) |
+| A service that tells the client which address it sees, over IPv4 and IPv6 | 12.4 | **Done**: `tcpsvc.py` takes a `greeting` with `{peer}` and binds IPv6 when `bind` contains a colon; `probe.py` accepts IPv6 hosts |
 | `capture()` filters and a pcap fixture loader | 13, 15 | Some labs ship a capture file to analyse instead of live traffic. Module 6 did not need it; it got `udp()`, `tcp()` and `igmp()` frame parsers instead |
 | WiFi nodes: create hwsim radios and move each phy into a namespace | 13, 16 | `iw phy <phy> set netns name <ns>`; teardown must unload or reclaim radios |
 | Staged labs: start a lab from the solved state of the previous one | 16 | Runs the earlier stages' `solve.sh` in order during `up` |
@@ -183,6 +189,16 @@ listener and `tcp_l3mdev_accept`.
 | 11.5 Geneve and L2TPv3 | K O | Short lab: same idea, different headers; when each is used |
 | 11.6 Break/fix: tunnel MTU | B | PMTU black hole inside a tunnel, MSS clamping, a recursive route that sends the tunnel through itself |
 
+As built (the module's directory is `11-tunnels`): in every lab but 11.4
+the underlay is a core router that knows only the sites' public networks
+(`net.site()` in 11.1, 11.5 and 11.6; built from `net.link()` in the two
+layer-2 labs, 11.2 and 11.3, whose routers bridge instead of route).
+11.4's `minivxlan` runs against the kernel's VXLAN device
+and has to reject datagrams from a third machine on the underlay. 11.5's
+tasks are Geneve only: L2TPv3 is explained and asked about, but nothing is
+built with it, because the WSL kernel has no L2TP support and a task that
+cannot be validated was not added.
+
 ## Module 12: VPNs
 
 | Lab | Type | Content |
@@ -192,6 +208,19 @@ listener and `tcp_l3mdev_accept`.
 | 12.3 IPsec by hand | K O | `ip xfrm` state and policy, ESP tunnel vs transport mode, SPIs; IKE explained, not configured |
 | 12.4 Split tunnelling and leaks | K B | Full vs split tunnel using policy routing and fwmarks, DNS and IPv6 leaks, a kill switch |
 | 12.5 Break/fix: VPN faults | B | `AllowedIPs` overlap, endpoint routed into the tunnel, MTU, asymmetric keys |
+
+As built (the module's directory is `12-vpn`): 12.1 includes a roaming
+client with two uplinks. 12.2's cipher is ChaCha20-Poly1305 in a header the
+lab supplies (`chapoly.h`, checked against the RFC 8439 test vector at
+start-up), so the lab needs no library; the other end is an independent
+implementation in Python (`vpnpeer.py`), which also sends the forged,
+replayed and truncated datagrams the check uses. 12.3 has no IKE daemon;
+SPIs are chosen per run, and the check replays a recorded ESP packet, which
+only a `replay-window` on the SAs stops. 12.4 starts from a working split
+tunnel and is solved the way `wg-quick` does it (fwmark, a routing table of
+its own, `suppress_prefixlength`), with an nftables kill switch; the check
+takes wg0 down and puts the learner's routes back. 12.5 is hub-and-spoke
+with four faults dealt at random, behind a core that drops IP fragments.
 
 ## Module 13: WiFi (802.11)
 
@@ -249,11 +278,12 @@ Checks are cumulative: stage N re-verifies stages 1 to N-1.
 
 ## Open decisions
 
-1. **Libraries in learner C.** Three labs are impractical against the bare
-   kernel interface: XDP (libbpf and clang), the toy VPN's cipher
-   (libsodium), and optionally nl80211 (libnl). Proposed: allow these three,
-   keep everything else libc only. NFQUEUE was on this list and turned out
-   not to need it: lab 8.5 uses raw netlink.
+1. **Libraries in learner C.** Two labs are impractical against the bare
+   kernel interface: XDP (libbpf and clang) and optionally nl80211 (libnl).
+   Proposed: allow these two, keep everything else libc only. NFQUEUE and
+   the toy VPN's cipher were on this list and turned out not to need a
+   library: lab 8.5 uses raw netlink, and lab 12.2 ships its cipher as a
+   header.
 2. **Lab 15.1.** There is no switch chip in a VM. The kernel's `dsa_loop` mock
    driver may give real DSA ports to work with; if it does not, the lab falls
    back to decoding tagged frames from capture files. To be settled by trying it
@@ -275,6 +305,10 @@ Checks are cumulative: stage N re-verifies stages 1 to N-1.
   Installing those packages in WSL would close that gap.
 - The WSL kernel has no nftables bridge family (`nft add table bridge`
   fails), so lab 8.4's bridge-family alternative is untested there.
+- WSL has no `wg` either: there the module 12 checks and reference solutions
+  run on `wg.py`, so `wg(8)` itself, and every `wg` command in the lessons,
+  is exercised only in the VM. The WSL kernel also has no L2TP, which is why
+  lab 11.5 builds nothing with it.
 
 ## Later
 

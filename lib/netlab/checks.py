@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -238,6 +239,28 @@ def ipv4(frame):
     return IPv4(frame)
 
 
+class _Raw:
+    """Stands in for a Frame when a packet is found inside another one."""
+    ethertype, pkttype, vlan = 0x0800, None, None
+
+    def __init__(self, payload):
+        self.payload = payload
+
+
+def inner_packet(data):
+    """Wrap raw bytes that should be an IPv4 packet (what a layer-3 tunnel
+    carries) so that the parsers accept them: ipv4(inner_packet(x)),
+    icmp(...), udp(...), tcp(...). None if it is not IPv4."""
+    if len(data) < 20 or data[0] >> 4 != 4:
+        return None
+    return _Raw(bytes(data))
+
+
+def inner_frame(data):
+    """Parse raw bytes as an Ethernet frame: what a layer-2 tunnel carries."""
+    return Frame({"raw": bytes(data).hex()}) if len(data) >= 14 else None
+
+
 class ICMP:
     """The ICMP message in an unfragmented IPv4 packet. Use icmp(frame)."""
 
@@ -419,18 +442,32 @@ def capture(node, ifname, during=None, settle=0.4, max_seconds=15):
     """
     p = node.popen([sys.executable, "-u", HERE / "sniff.py", ifname, max_seconds],
                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    lines = []
+    # Read while the sniffer runs. A pipe holds 64 KiB: left unread during a
+    # large transfer it fills up, the sniffer blocks in write() and loses
+    # frames, and SIGTERM then cuts its last line in half.
+    reader = threading.Thread(target=lambda: lines.extend(p.stdout), daemon=True)
     try:
         first = p.stdout.readline().strip()
         if first != "READY":
             raise LabError(f"cannot capture on {node.name}:{ifname}: {first or 'sniffer did not start'}")
+        reader.start()
         if during:
             during()
         time.sleep(settle)
     finally:
         p.terminate()
-    out = p.stdout.read()
-    p.wait()
-    return [Frame(json.loads(line)) for line in out.splitlines() if line.startswith("{")]
+        if reader.is_alive():
+            reader.join(5)
+        p.wait()
+    frames = []
+    for line in lines:
+        if line.startswith("{"):
+            try:
+                frames.append(Frame(json.loads(line)))
+            except ValueError:      # a line the sniffer was killed in the middle of
+                pass
+    return frames
 
 
 def inject(node, ifname, *frames):
@@ -458,6 +495,44 @@ def udp_probe(node, host, port, text="ping", timeout=1.5, sport=0):
                  timeout=timeout + 5)
     parts = r.out.strip().split(" ", 2) + ["", ""]
     return parts[0] or "error", parts[1], parts[2]
+
+
+def wg(node, *args, input=None):
+    """Run lib/netlab/wg.py (a subset of wg(8): genkey, pubkey, set, show)
+    inside `node`. Returns its stdout, stripped; raises LabError if it fails.
+    Labs use it to build WireGuard devices without needing wireguard-tools."""
+    r = node.run([sys.executable, HERE / "wg.py"] + [str(a) for a in args], input=input)
+    if not r.ok:
+        raise LabError(f"wg {' '.join(map(str, args[:2]))} in {node.name}: {(r.err or r.out).strip()}")
+    return r.out.strip()
+
+
+def wg_keypair(node):
+    """A new (private, public) key pair, base64."""
+    private = wg(node, "genkey")
+    return private, wg(node, "pubkey", input=private)
+
+
+def wg_show(node, dev):
+    """The state of a WireGuard device: {"public_key", "listen_port", "fwmark",
+    "peers": {public key: {"endpoint", "allowed_ips", "handshake", "rx", "tx",
+    "keepalive"}}}, or None if `dev` is not a WireGuard device. `handshake` is
+    the time of the latest one in seconds since the epoch, 0 for never."""
+    r = node.run([sys.executable, HERE / "wg.py", "show", dev, "dump"])
+    lines = [l.split("\t") for l in r.out.splitlines()]
+    if not r.ok or not lines or len(lines[0]) < 4:
+        return None
+    dev_ = lines[0]
+    out = {"public_key": dev_[1], "listen_port": int(dev_[2]),
+           "fwmark": 0 if dev_[3] == "off" else int(dev_[3], 0), "peers": {}}
+    for p in lines[1:]:
+        if len(p) >= 8:
+            out["peers"][p[0]] = {
+                "endpoint": None if p[2] == "(none)" else p[2],
+                "allowed_ips": [] if p[3] == "(none)" else p[3].split(","),
+                "handshake": int(p[4]), "rx": int(p[5]), "tx": int(p[6]),
+                "keepalive": 0 if p[7] == "off" else int(p[7])}
+    return out
 
 
 def start_service(node, name, greet=None, **conf):

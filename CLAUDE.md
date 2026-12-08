@@ -18,9 +18,9 @@ README.md has the outline and usage.
   root, straight from the checkout under `/mnt/c/...`:
   `wsl.exe -d Debian -u root -- sh <script>` (put the commands in a script file;
   `$variables` in an inline command do not survive the trip through wsl.exe).
-  WSL has no tcpdump, ethtool, strace or conntrack installed, and its kernel
-  has no nftables bridge family, so it validates checks, not
-  the learner-facing steps in lessons (do not put those tools in a lab's
+  WSL has no tcpdump, ethtool, strace, conntrack or `wg` installed, and its
+  kernel has no nftables bridge family and no L2TP, so it validates checks,
+  not the learner-facing steps in lessons (do not put those tools in a lab's
   `REQUIRES` unless its checks need them). The learner works in the VM, not in
   WSL.
 - Tool output differs between iproute2 versions. Known: `ip -j neigh` prints
@@ -41,10 +41,15 @@ A lab is `labs/<NN-module>/<NN-name>/` containing:
   (`Net`, `Node`) and `lib/netlab/checks.py` (`Checker`, `ping`, `capture`,
   `inject`, `running`, `wait_for`, `start_service`, `tcp_probe`,
   `udp_probe`, and the `ipv4()` /
-  `icmp()` / `udp()` / `tcp()` / `igmp()` frame parsers).
+  `icmp()` / `udp()` / `tcp()` / `igmp()` frame parsers;
+  `inner_packet()` and `inner_frame()` make decapsulated bytes parseable
+  by them; `wg()`, `wg_keypair()` and `wg_show()` drive WireGuard through
+  `wg(8)` or, where that is missing, `wg.py`).
   Routed topologies: `net.router()` (a node with forwarding on),
   `net.chain()`, `net.autoroute()` (static routes for everything built so
-  far). `net.choose(key, options)` makes a per-run random choice and keeps it
+  far), `net.site()` (host -- router -- a core that has no route to the
+  site's LAN: the underlay of the tunnel and VPN labs).
+  `net.choose(key, options)` makes a per-run random choice and keeps it
   in `net.data`, for planted faults and randomised parameters.
   `node.spawn()` starts a daemon that `netlab down` kills. The helpers in
   `lib/netlab/` run that way: `ra.py` (router advertisements), `xfer.py` (a
@@ -53,13 +58,21 @@ A lab is `labs/<NN-module>/<NN-name>/` containing:
   client; start the service with `start_service()`), `udpsvc.py` (UDP echo and discovery
   responders), `echotest.py` (test clients for an echo server), `mcast.py`
   (multicast sender and receiver), `disco.py` (mDNS responders, including one
-  that sends malformed answers, and SSDP devices).
-  Two more are tools that lessons hand to the learner as well: `probe.py`
-  (one TCP connection or UDP datagram, reporting open / refused /
-  unreachable / timeout or the reply; `tcp_probe()` and `udp_probe()` run
-  it) and `ct.py` (`list` and `flush` for the conntrack table, for systems
-  without conntrack-tools). `start_service(node, name, greet=...)` sets the
-  greeting, so that a check can tell which node answered.
+  that sends malformed answers, and SSDP devices), `vpnpeer.py` (the other
+  end of lab 12.2's toy VPN and the tester that forges and replays
+  datagrams).
+  Four more are tools that lessons hand to the learner as well: `probe.py`
+  (one TCP connection or UDP datagram, IPv4 or IPv6, reporting open /
+  refused / unreachable / timeout or the reply; `tcp_probe()` and
+  `udp_probe()` run it), `ct.py` (`list` and `flush` for the conntrack
+  table, for systems without conntrack-tools), `dns.py` (`serve`: a resolver
+  for a few A records; `query`: one lookup, saying which server answered)
+  and `wg.py` (`genkey`, `pubkey`, `set`, `show DEV [dump]` over generic
+  netlink, for systems without wireguard-tools).
+  `start_service(node, name, greet=...)` sets the greeting, so that a check
+  can tell which node answered; `greeting="you are {peer}"` makes the
+  service tell each client the address it sees, and a `bind` with a colon
+  in it listens on IPv6.
   `node.routes()` / `node.route_get()` read routes as JSON.
 - `net.node()` sets `rp_filter` to 0 in every namespace so that labs do not
   depend on the distribution's default; a lab that wants the filter sets it.
@@ -74,8 +87,10 @@ Rules:
 
 - Everything a lab creates must live in namespaces made through `net.node()` /
   `net.lan()` (or registered with `net.adopt()`), so `netlab down` cleans up.
-  The one exception is lab 8.4, whose `build()` loads the `br_netfilter`
-  module; it stays loaded.
+  Two exceptions: lab 8.4's `build()` loads the `br_netfilter` module, which
+  stays loaded; and `node.etc(name, text)` writes `/etc/netns/<node>/<name>`
+  on the host (how lab 12.4 gives a node its own `resolv.conf`), which
+  `netlab down` removes.
 - Checks verify outcomes on the live network (kernel state, captured frames,
   program output), not the commands the learner typed.
 - Every lab must pass `netlab selftest`. The one exception is lab 6.3
@@ -90,6 +105,6 @@ Rules:
 
 ## Scope
 
-Modules 0-16 as listed in README.md; 0-8 and 10 are written. `docs/PLAN.md` lists the
+Modules 0-16 as listed in README.md; 0-8 and 10-12 are written. `docs/PLAN.md` lists the
 labs still to write, the runner changes they need, and the build order.
 Bluetooth/BLE and cellular are deferred until those are done.

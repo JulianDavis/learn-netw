@@ -24,7 +24,7 @@ The labs need a real Linux kernel and root. The course is developed against a
 Debian 13 VM.
 
 ```sh
-sudo apt install build-essential iproute2 iputils-ping tcpdump tshark ethtool python3 procps less strace nftables conntrack
+sudo apt install build-essential iproute2 iputils-ping tcpdump tshark ethtool python3 procps less strace nftables conntrack wireguard-tools
 chmod +x netlab
 sudo ln -s "$PWD/netlab" /usr/local/bin/netlab     # optional, lets you type `netlab` anywhere
 ```
@@ -74,8 +74,8 @@ for it. Once your own `synscan.c` passes `netlab check`, copy it to
 | 8 | Netfilter and NAT: hooks, nftables, conntrack, the packet path through the kernel | written |
 | 9 | Kernel internals: sk_buff, net_device, NAPI, qdiscs, netlink, XDP/eBPF | planned |
 | 10 | Virtual devices: TUN/TAP, macvlan/ipvlan, bonding, VRF | written |
-| 11 | Tunnels and overlays: IPIP, GRE, L2TP, VXLAN, Geneve, MTU | planned |
-| 12 | VPNs: WireGuard, IPsec, OpenVPN's model, split tunnelling | planned |
+| 11 | Tunnels and overlays: IPIP, GRE, L2TP, VXLAN, Geneve, MTU | written |
+| 12 | VPNs: WireGuard, IPsec, OpenVPN's model, split tunnelling | written |
 | 13 | WiFi (802.11): frame types, association, 4-way handshake, monitor mode, nl80211 | planned |
 | 14 | Support protocols: DHCP, DNS, LLDP, NTP, PPPoE | planned |
 | 15 | Embedded devices: switch chips and DSA, offload, OpenWrt, U-Boot, network code in firmware | planned |
@@ -92,9 +92,13 @@ CLIs, application protocols, QoS beyond an introduction.
 netlab               the command
 lib/netlab/          runner: topology builder, check helpers, sniffer/injector,
                      and small services labs run inside nodes (ra.py, xfer.py,
-                     tcpsvc.py, udpsvc.py, echotest.py, mcast.py, disco.py)
+                     tcpsvc.py, udpsvc.py, echotest.py, mcast.py, disco.py,
+                     vpnpeer.py)
                      and tools for the learner (probe.py: one TCP or UDP
-                     probe; ct.py: list or flush the conntrack table)
+                     probe; ct.py: list or flush the conntrack table;
+                     dns.py: a small resolver and a lookup client;
+                     wg.py: stands in for wg(8) where wireguard-tools
+                     is not installed)
 labs/<module>/<lab>/ lesson.md, lab.py, and any C skeletons
 labs/common.mk       build rules shared by C exercises
 solutions/           reference C programs and solve.sh answer keys

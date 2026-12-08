@@ -10,10 +10,13 @@
 CONFIG is a text file of `key = value` lines:
 
     name    = alpha        # appears in the greeting
-    bind    = 0.0.0.0      # address to listen on
+    bind    = 0.0.0.0      # address to listen on; :: takes IPv6 and IPv4
     port    = 8080
     backlog = 64           # the second argument of listen()
     mode    = echo         # echo | close | reset | hold
+    greeting = ...         # optional: the first line sent, in place of
+                           # "hello from <name>"; {peer} in it becomes the
+                           # address the client connected from
 
 The service re-reads CONFIG when it receives SIGHUP (`pkill -HUP -f CONFIG`),
 as most daemons do. It takes connections off the listening socket one at a
@@ -49,14 +52,15 @@ def read_config(path):
     return conf
 
 
-def handle(conn, conf, held):
+def handle(conn, peer, conf, held):
     mode = conf["mode"]
     try:
         if mode == "hold":
             held.append(conn)       # keep a reference: never read, never closed
             return
         conn.settimeout(30)
-        conn.sendall(f"hello from {conf['name']}\n".encode())
+        greeting = conf.get("greeting") or f"hello from {conf['name']}"
+        conn.sendall((greeting.replace("{peer}", peer) + "\n").encode())
         if mode == "reset":
             time.sleep(0.2)
             conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
@@ -91,7 +95,7 @@ def serve(path):
                     lsock.close()
                     lsock = None
                 try:
-                    s = socket.socket()
+                    s = socket.socket(socket.AF_INET6 if ":" in new["bind"] else socket.AF_INET)
                     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                     s.bind((new["bind"], new["port"]))
                     s.settimeout(0.2)
@@ -107,12 +111,12 @@ def serve(path):
             time.sleep(0.2)
             continue
         try:
-            conn, _ = lsock.accept()
+            conn, addr = lsock.accept()
         except socket.timeout:
             continue
         except OSError:
             continue
-        threading.Thread(target=handle, args=(conn, dict(conf), held), daemon=True).start()
+        threading.Thread(target=handle, args=(conn, addr[0].removeprefix("::ffff:"), dict(conf), held), daemon=True).start()
         time.sleep(WORK)
 
 
