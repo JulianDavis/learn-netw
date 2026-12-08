@@ -1,10 +1,11 @@
 # Plan for modules 4-16
 
-Modules 0-8 and 10-12 are written and pass `netlab selftest` (lab 6.3
+Modules 0-8, 10-12 and 14 are written and pass `netlab selftest` (lab 6.3
 excepted, see module 6). This document lists the labs still to write, the
 runner work they need, the order to build them in, and the decisions that are
 still open. Batches A (modules 4 and 5), B (modules 6 and 7), C (modules 8 and
-10) and D (modules 11 and 12) are done and awaiting feedback; batch E is next.
+10), D (modules 11 and 12) and E (module 14) are done and awaiting feedback;
+batch F is next.
 
 Lab lists are the intended scope, not a contract. A lab may be split or merged
 when it is written, but a topic listed here should not silently disappear.
@@ -246,10 +247,10 @@ passes unsolved, like 0.2/0.3). As-built program names in the right column.
 | Lab | Type | Content |
 |---|---|---|
 | 14.1 DHCP | O C | The four-message exchange, options, relay; `minidhcp` obtains a lease and applies it with `SIOCSIFADDR`/`SIOCSIFNETMASK`/`SIOCADDRT`. A rogue server and a relay are on the lab LAN. Helper `dhcpd.py` (server, relay, client) |
-| 14.2 DNS | O C | Wire format (parser reused from 7.5), recursion vs iteration; `dnsq SERVER NAME` and `dnsq -i ROOT NAME` (resolve from the root, following referrals and CNAMEs), TC→TCP, an off-path forger. Helper `dnsd.py` (authoritative, recursive, forge). Kept 12.4's `dns.py` separate |
+| 14.2 DNS | O C | Wire format (parser reused from 7.5), recursion vs iteration; `dnsq SERVER NAME` and `dnsq -i ROOT NAME` (resolve from the root, following referrals and CNAMEs), the retry over TCP after a truncated answer, and a forger on the gateway whose answers each fail one test a client must make. Helper `dnsd.py` (authoritative, recursive, forge). Kept 12.4's `dns.py` separate |
 | 14.3 LLDP | C | `minilldp`: `AF_PACKET`, `PACKET_ADD_MEMBERSHIP` for 01:80:c2:00:00:0e, TLV send/parse, a neighbour table; malformed frames from a peer. Helper `lldp.py` |
 | 14.4 NTP | C | `sntp`: the 48-byte packet, four timestamps, offset and delay; rejects wrong-origin/wrong-mode/short/unsync/KoD. Helper `ntpd.py` keeps a user-space clock offset (the clock is not per-namespace). Uses `netem` on the router for realistic, asymmetric delay |
-| 14.5 PPPoE | O | Discovery and session stages, LCP/PAP/IPCP, cleartext PAP password, the 8-byte overhead and MTU 1492. Question-only (no C): both ends simulated in `pppoe.py` with `AF_PACKET`, since the WSL kernel has no `AF_PPPOX` |
+| 14.5 PPPoE | O | Discovery and session stages, LCP/PAP/IPCP, cleartext PAP password, the 8-byte overhead and MTU 1492. Question-only (no C): both ends are `pppoe.py`, speaking over `AF_PACKET`, so that the lab needs neither pppd nor a PPPoE server installed. The lesson describes the kernel's own path (`AF_PPPOX`, `/dev/ppp`); a later version could have the learner bring up a real `ppp0` against the same concentrator |
 
 ## Module 15: Embedded devices
 

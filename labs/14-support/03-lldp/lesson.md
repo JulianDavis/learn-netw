@@ -2,207 +2,373 @@
 
 ## Why this matters
 
-Plug a cable between two devices and, within half a minute, each can tell
-you what the other is: its name, its model and software version, which of
-its ports the cable is in, its management address, and whether it is a
-switch, a router, an access point or a phone. No addresses are configured,
-no one logs in — the devices simply announce themselves, once a cable is
-up, to a fixed multicast address that goes exactly one hop. This is LLDP,
-and it is how network management systems draw topology maps and how a
-switch tells a phone which VLAN to use.
+Connect two devices with a cable and, if they speak LLDP, each learns
+within half a minute what is at the other end: its name, its model and
+software version, the name of the port the cable is in, the address of
+its management interface, the VLAN of the port. Nothing is configured
+for this and nobody logs in. Each device sends one frame every thirty
+seconds to a multicast address that does not travel beyond the link.
 
-For someone mapping a network from the inside, LLDP is a gift: one frame
-from each neighbour, unauthenticated, listing the things you would
-otherwise have to fingerprint. It is also a parser you write that eats
-frames from a device you do not control — the same shape of problem as the
-DNS parser, with its own history of length bugs. In this lab you build an
-LLDP agent that announces one station and reads its neighbours, and a
-machine on the other end sends it frames designed to break a careless one.
+Network management systems draw their topology maps from it. So can
+anyone else with a port: one frame per neighbour, unauthenticated,
+containing what you would otherwise have to fingerprint. And it works
+in the other direction. An LLDP agent runs on switches, phones, access
+points and cameras, usually as root, and parses a list of
+type-length-value fields from whatever is plugged into the port.
+LLDP agents, and those of its Cisco counterpart CDP, have had
+remotely exploitable bugs in exactly this code.
+
+In this lab you write such an agent: it announces a station, keeps a
+table of what it hears, and is sent frames that a careless parser
+gets wrong.
 
 ## Concepts
 
-### One frame, one hop, a list of TLVs
+**The frame** is plain Ethernet II with EtherType **0x88cc**. The
+destination is the group address **01:80:c2:00:00:0e**, "nearest
+bridge". The block 01:80:c2:00:00:00 to :0f is reserved for protocols
+that talk to the neighbouring bridge (:00 is spanning tree, lab 2.4),
+and a bridge does not forward frames sent to them. An LLDP frame
+therefore crosses exactly one link, and that is what gives its content
+a meaning: "my neighbour on this port is X, on its port Y". There is
+no IP header and none of the stations needs an address.
 
-An LLDP frame is plain Ethernet: EtherType **0x88cc**, destination
-**01:80:c2:00:00:0e**. That address is special — it is one of the
-"nearest bridge" group addresses that a conforming bridge **never
-forwards**. So an LLDPDU travels exactly one link: what you hear came from
-the device at the other end of your cable, not from somewhere across the
-network. (A Linux bridge drops it by default; its `group_fwd_mask` can be
-told to pass it, which the lab has you try.)
+**The LLDPDU**, the payload, is a list of TLVs. Each begins with two
+bytes:
 
-The payload is a sequence of **TLVs**. Each starts with a 16-bit header:
-the top 7 bits are the **type**, the low 9 bits the **length** of the
-value (0–511), then the value. Three TLVs are mandatory and must come
-first, in this order, then any number of optional ones, then an End TLV:
+```
+  0                   1
+  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
+ +-------------+-----------------+----------------
+ |   type (7)  |    length (9)   |  value, 0 to 511 bytes
+ +-------------+-----------------+----------------
+```
+
+so the first byte holds the type and the top bit of the length:
+`02 07` is type 1, length 7.
 
 | Type | Name | Value |
 |---|---|---|
-| 1 | Chassis ID | a subtype byte, then the ID (often the device's MAC) |
-| 2 | Port ID | a subtype byte, then the ID (often the port name) |
-| 3 | Time To Live | seconds the receiver may believe this (16 bits) |
-| 4 | Port Description | text |
-| 5 | System Name | text (the host name) |
-| 6 | System Description | text (OS, version, model) |
-| 7 | Capabilities | what the system is, and what is enabled (two 16-bit masks) |
-| 8 | Management Address | an address to manage the device at |
-| 127 | Organizationally Specific | a 3-byte OUI and a subtype, then vendor data |
-| 0 | End | length 0 |
+| 1 | chassis ID | a subtype byte, then the ID |
+| 2 | port ID | a subtype byte, then the ID |
+| 3 | time to live | 16 bits, seconds |
+| 4 | port description | text |
+| 5 | system name | text |
+| 6 | system description | text |
+| 7 | system capabilities | two 16-bit masks: what it can do, what is enabled |
+| 8 | management address | see below |
+| 127 | organizationally specific | a 3-byte OUI, a subtype byte, then whatever that organization defined |
+| 0 | end of LLDPDU | nothing; length 0 |
 
-The **chassis ID and port ID together** identify a neighbour: a switch
-with forty ports sends forty LLDPDUs, same chassis ID, different port ID,
-and each is a distinct neighbour on whatever is plugged into that port.
-Type 127 is the extension mechanism: IEEE 802.1 defines a port VLAN ID
-under OUI `00-80-c2`, 802.3 defines link aggregation and power-over-
-Ethernet TLVs, and vendors define their own. A receiver skips the ones it
-does not understand — which is exactly what lets the standard grow without
-breaking old agents.
+Rules that a receiver enforces:
 
-### TTL and the shutdown frame
+- The first three TLVs are chassis ID, port ID and TTL, in that order,
+  and each occurs exactly once. An LLDPDU that breaks this is
+  discarded whole.
+- TLVs of a type the receiver does not know are skipped. That is the
+  point of a TLV format: the length says how far to skip without
+  understanding the content.
+- The End TLV marks the end because Ethernet does not: a frame shorter
+  than 60 bytes is padded with zeros by the sender's hardware, and the
+  receiver gets the padding as data. Two zero bytes happen to read as
+  an End TLV. In this lab an LLDPDU that simply stops after a complete
+  TLV, without an End TLV, is accepted as well.
 
-Each LLDPDU carries a TTL (the standard default is 120 s, from a 30 s
-interval times a hold of 4). A neighbour is remembered until its TTL runs
-out with no refresh. When an agent is going away cleanly it sends a
-**shutdown LLDPDU** — the three mandatory TLVs with **TTL 0** and nothing
-else — telling the neighbours to forget it now rather than wait out the
-timer. Your agent sends one before it exits.
+Text values are not zero-terminated and not guaranteed to be text.
 
-### What it gives away, and why none of it is trustworthy
+**Chassis ID and port ID** each begin with a subtype that says what
+kind of identifier follows. The two TLVs number their subtypes
+differently:
 
-Everything in an LLDPDU is a claim, sent in the clear, by whatever is on
-the other end of the cable. There is no authentication. A real neighbour
-leaks genuinely useful reconnaissance — the system description routinely
-names the OS and exact firmware build, the management address says where to
-attack the control plane — and a hostile neighbour can claim to be anything,
-flood the neighbour table (which is why the table has a fixed size), or send
-malformed frames to break the parser. The frames the lab sends you include
-a TLV whose length runs past the end, a missing mandatory TLV, the
-mandatory TLVs out of order, a management address that is not IPv4, a frame
-with no End TLV, and a frame padded with zeros. A sound agent accepts the
-well-formed ones (End TLV or not, padding or not) and discards the rest
-without crashing.
+| | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|
+| chassis ID | | MAC address | network address | interface name | locally assigned |
+| port ID | MAC address | network address | interface name | | locally assigned |
+
+A network address starts with one more byte, the address family (1 for
+IPv4). The pair (chassis ID, port ID), compared byte for byte including
+the subtypes, identifies one neighbour. A switch sends a different
+port ID on each port, and a station that hears the same pair again
+replaces what it knew.
+
+**Capabilities** are bits: 0 other, 1 repeater, 2 bridge, 3 WLAN access
+point, 4 router, 5 telephone, 6 DOCSIS device, 7 station only. The
+first mask is what the system could do and the second what it is doing
+now; report the second.
+
+**The management address TLV** has the most structure, and it is where
+parsers have most often gone wrong:
+
+```
+ 1 byte    length of the next two fields together (2 to 32)
+ 1 byte    address family: 1 IPv4 (4 address bytes), 2 IPv6 (16)
+ n bytes   the address
+ 1 byte    interface numbering subtype
+ 4 bytes   interface number
+ 1 byte    length of an object identifier, then the OID
+```
+
+A length byte inside a TLV, taken from the wire, that says how many
+bytes to copy into a field the receiver has declared with a fixed
+size: an IPv4 management address is `05 01` and four bytes, and
+nothing but the parser stops a neighbour from sending `ff 01` and 254
+bytes.
+
+**Organizationally specific TLVs** carry everything else. The OUI
+00-80-c2 is IEEE 802.1 (subtype 1: the port's VLAN ID, 16 bits),
+00-12-0f is IEEE 802.3 (link speed and duplex, power over Ethernet,
+maximum frame size), 00-12-bb is LLDP-MED, used between switches and
+phones for the voice VLAN and power. Vendors use their own OUIs.
+
+**Time to live.** A neighbour is kept until its TTL has passed without
+a new LLDPDU from it. The usual values are an interval of 30 s and a
+TTL of four intervals, 120 s. A station that goes away on purpose
+sends a *shutdown LLDPDU*: chassis ID, port ID, a TTL of 0 and the End
+TLV, nothing else. The receiver deletes the entry at once.
+
+**What it gives away, and what it is worth.** The system description
+is normally the operating system and its exact version. The management
+address says where the control plane is. Port and VLAN IDs describe
+the network's layout. All of it is sent to whoever is connected. And
+all of it is a claim: a station can announce any name, any
+capabilities and any chassis ID, and as many different ones as it
+likes, which is why a neighbour table has a fixed size. Where LLDP-MED
+assigns a voice VLAN to "a phone", a host that announces itself as a
+phone gets into that VLAN.
 
 ## In the kernel and in C
 
-LLDP is below IP, so it is an `AF_PACKET` socket:
+- **The socket** is `socket(AF_PACKET, SOCK_RAW, htons(0x88cc))`,
+  bound with a `struct sockaddr_ll` that has `sll_protocol` and
+  `sll_ifindex` set (lab 1.2). With `SOCK_RAW` every frame read or
+  written begins with the Ethernet header, and the kernel fills in
+  nothing: the program writes the destination, its own MAC address
+  (`SIOCGIFHWADDR`) and the EtherType.
+- **A socket for one EtherType does not see transmitted frames.**
+  Outgoing frames are shown only to sockets opened for `ETH_P_ALL`
+  (where they have `sll_pkttype == PACKET_OUTGOING`), and never to the
+  socket that sent them. Two LLDP agents on one interface do not hear
+  each other, and `tcpdump` sees both.
+- **The multicast filter.** A network card passes up frames for its
+  own address, for broadcast, and for the group addresses in its
+  filter. Nothing has put 01:80:c2:00:00:0e there, so the program
+  does:
 
-```c
-int fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_LLDP));   /* 0x88cc */
-struct sockaddr_ll sll = { .sll_family = AF_PACKET,
-                           .sll_protocol = htons(ETH_P_LLDP),
-                           .sll_ifindex = if_nametoindex("eth0") };
-bind(fd, (struct sockaddr *)&sll, sizeof(sll));
-```
+  ```c
+  struct packet_mreq mreq = {
+      .mr_ifindex = ifindex,
+      .mr_type    = PACKET_MR_MULTICAST,
+      .mr_alen    = 6,
+      .mr_address = { 0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e },
+  };
+  setsockopt(fd, SOL_PACKET, PACKET_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
+  ```
 
-Bound to the interface and protocol, the socket sends with a plain
-`send()` and receives only 0x88cc frames on that interface. There is one
-subtlety the lab makes you handle: `PACKET_ADD_MEMBERSHIP`.
-
-```c
-struct packet_mreq mreq = { .mr_ifindex = idx, .mr_type = PACKET_MR_MULTICAST,
-                            .mr_alen = 6 };
-memcpy(mreq.mr_address, "\x01\x80\xc2\x00\x00\x0e", 6);
-setsockopt(fd, SOL_PACKET, PACKET_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
-```
-
-This adds the group address to the interface's hardware multicast filter.
-You can watch it appear in `ip maddr show dev eth0` while the program runs.
-On a veth device, which delivers everything, you would receive the frames
-without it; on a real NIC the card filters out multicast groups nobody
-joined, and without the membership the frames never reach you. Joining the
-group is the portable, correct thing to do, and the lab checks that you do.
-
-The parser is the heart of it. Walk the TLVs: read the 16-bit header, split
-off type and length, and refuse the whole LLDPDU if a header or a value
-runs past the end of the frame, if the first three TLVs are not chassis ID,
-port ID, TTL in that order, or if one of those three appears again later.
-Stop at the End TLV *or* at the end of the data (senders pad short frames
-with zeros, so a frame can simply run out before an End TLV — that is
-legal). Keep what you understand, skip what you do not. The neighbour table
-is keyed on chassis-ID-plus-port-ID, has a fixed number of slots, and
-expires entries by a monotonic deadline (`clock_gettime(CLOCK_MONOTONIC)`),
-since a hostile neighbour will happily try to fill it.
-
-In a disassembler an LLDP agent is recognisable from the constants: the
-`htons(0x88cc)` in the socket call, the group address `01 80 c2 00 00 0e`
-copied into a `packet_mreq`, and the TLV walk — a loop that reads two
-bytes, shifts right by 9 and masks with `0x1ff`.
+  In the kernel this is `packet_mc_add()`, which calls `dev_mc_add()`
+  for the device. The address appears in `ip maddr show dev eth0` for
+  as long as the socket is open; the kernel removes it when the socket
+  is closed. A veth device has no filter and delivers every frame, so
+  in this lab the program would receive without the membership. On
+  hardware it would not, and the check asks for it. It is the same
+  call as the promiscuous mode of lab 1.3, which is
+  `PACKET_MR_PROMISC`.
+- **`recvfrom()`** returns one frame per call and its length. The
+  LLDPDU is what follows the 14-byte header, and its length is the
+  frame's length minus 14: that number, not any field in the frame, is
+  the bound for the parser.
+- **Parsing.** Before a TLV's value is touched, two things must fit
+  into what is left: the two header bytes, then `length` bytes. After
+  that every type has its own minimum (a chassis ID needs a subtype
+  and at least one byte, a TTL two bytes) and every copy its own
+  maximum, the size of the destination. A value copied into a `char`
+  array needs room for a terminating zero that the wire does not
+  supply, and should have its unprintable bytes replaced before it is
+  written to a terminal or a log.
+- **The table** is an array of fixed size, searched by comparing
+  lengths and bytes of both IDs. Expiry uses `CLOCK_MONOTONIC`: the
+  wall clock can jump, and an entry must not live for an hour because
+  the time was corrected.
+- **Timing.** One `poll()` waits for a frame or for the next
+  transmission, whichever is first, with the time remaining as its
+  timeout. This is the usual loop of a protocol daemon without
+  threads.
+- **A Linux bridge and LLDP.** `br_handle_frame()` treats the reserved
+  block separately. A frame to 01:80:c2:00:00:0e that arrives on a
+  bridge port is not forwarded; it is handed to the stack as received
+  on *that port*, so that an LLDP agent with a socket on the port
+  device gets it. This is why `lldpd` on a Linux switch listens on
+  each port and not on `br0`. The bridge option `group_fwd_mask` has
+  one bit per address of the block, bit n for 01:80:c2:00:00:0n. With
+  bit 14 set (0x4000) the bridge forwards LLDP like any other
+  multicast. Bits 0, 1 and 2 (spanning tree, pause frames, link
+  aggregation) cannot be set.
+- **In a disassembler** an LLDP agent is `socket(17, 3, 0xcc88)` (the
+  EtherType as `htons()` leaves it on a little-endian machine), a
+  `setsockopt(fd, 0x107, 1, ...)` with a 16-byte structure, and the
+  bytes `01 80 c2 00 00 0e` in the data section. The TLV walk is a loop
+  that loads two bytes and computes `b0 >> 1` and `(b0 & 1) << 8 | b1`,
+  or loads 16 bits, swaps them, and uses `>> 9` and `& 0x1ff`. Below it
+  is a `switch` on the type. What to check: the comparison of the
+  cursor plus the length with the end of the frame; in each case of
+  the switch, whether the length is compared with a constant before a
+  `memcpy()` into a fixed-size field; and for type 8, what is done
+  with the first byte of the value.
 
 ## Lab
 
-`netlab up 14.3`. `h1` has two interfaces: `eth0` to a switch (`sw1`, a
-bridge) that also has a camera and an access point behind it, and `eth1`
-to `peer`, a bare machine the checks drive. The switch, camera and access
-point each announce themselves with LLDP.
-
-Write `minilldp.c` — five `TODO`s. Run it on `h1`'s switch-facing port:
-
 ```
-netlab sh h1 ./labs/14-support/03-lldp/bin/minilldp eth0 h1-test 6
+  cam eth0 --- p2 +-----+
+                  | sw1 | p1 --- eth0  h1  eth1 --- eth0 peer
+  ap  eth0 --- p3 +-----+
+                  br0 (a Linux bridge)
 ```
 
-It announces `h1-test` for six seconds and then prints the neighbours it
-heard. You should see the switch, with everything it announces — and *only*
-the switch, because the camera and access point are behind it and their
-link-local LLDP does not cross the bridge. Watch your own frames go out
-(`netlab sh h1 tcpdump -i eth0 -e -v ether proto 0x88cc`) and note the
-destination address, the TLV order, and the shutdown frame at the end. Then
-try the switch trick from the questions: tell `sw1`'s bridge to forward the
-group and run `minilldp` again to see the camera and access point appear.
+No addresses anywhere. sw1, cam and ap each announce themselves once a
+second. peer says nothing by itself: the check uses it to send h1
+frames of its own.
 
-`netlab check 14.3` checks what you announce, that you list the switch
-correctly, and that a stream of malformed frames from `peer` neither fools
-nor crashes your agent.
+Your program is `minilldp IFACE NAME [SECONDS]`. It announces a
+station named NAME on IFACE once a second, with a TTL of 4, listens,
+sends a shutdown LLDPDU after SECONDS and prints the table. `main()`,
+the printing and the structures are given; the comment at the top of
+the file shows the output. You write five functions.
+
+1. **Read a frame first.** `netlab sh h1 tcpdump -eni eth0 -XX ether
+   proto 0x88cc` shows one frame a second from the switch. Take one
+   and decode it by hand: split each two-byte header into type and
+   length, and name each TLV. Where does the frame end, and what are
+   its last two bytes? Then let `tcpdump -v` do the same and compare.
+2. **`open_socket()`.** Run `./bin/minilldp eth0 test 30` in h1 and,
+   beside it, `netlab sh h1 ip maddr show dev eth0`. Stop the program
+   and look again.
+3. **`build_frame()`.** Capture on sw1's p1 (`netlab sh sw1 tcpdump
+   -eni p1 -v ether proto 0x88cc`) and check your frames against the
+   switch's: destination, source, the order of the TLVs, the TTL. The
+   last frame the program sends must be the shutdown LLDPDU.
+4. **`parse_lldpdu()`, `update_table()`, `expire_table()`.** Run
+   `./bin/minilldp eth0 test 3`. Compare the output with what tcpdump
+   decoded in step 1.
+5. **How many neighbours?** cam and ap announce themselves too, and
+   they are on the same switch. Why does your table have one entry?
+   Capture on sw1's p2 to see that the camera's frames do arrive at
+   the switch.
+6. **Make the bridge forward them.**
+
+   ```
+   netlab sh sw1 ip link set br0 type bridge group_fwd_mask 0x4000
+   ```
+
+   Run minilldp again and write down the camera's system name and the
+   access point's software version: the check asks for them. Then try
+   a mask of 0x1. What does the kernel say, and what would it mean for
+   a network if that bit could be set? Set the mask back to 0 before
+   you run `netlab check`, which expects the bridge as it was built.
+7. **Send it bad frames.** From peer, with h1 listening on eth1
+   (`./bin/minilldp eth1 test 5`):
+
+   ```
+   netlab sh peer python3 lib/netlab/inject.py eth0 \
+     "0180c200000e 02aa00000001 88cc 0206 07 6f6e6c696e 0403 05 6531 0602 0078 0a03 6f6e65 0000"
+   ```
+
+   That is a well-formed LLDPDU from a station "onlin", port "e1",
+   with a system name. Decode it, then break it in one way at a time
+   and predict what your program does: change the last TLV header to
+   `0ac8` (it now claims 200 bytes); move the port ID in front of the
+   chassis ID; drop the TTL; cut the frame after `0a`; change the TTL
+   to `0000` after having sent the good frame. The program must print
+   a correct table each time and never crash. Running it under
+   `valgrind`, or built with `-fsanitize=address`, tells you about
+   reads that happen to do no harm.
+
+Then run `netlab check`.
 
 ## Review questions
 
-<details><summary>Why does running minilldp on h1 show only the switch, and not the camera and access point that are also on it?</summary>
+<details><summary>h1 hears the switch but not the camera, which is on the same bridge. What decides that, and what does group_fwd_mask 0x4000 change?</summary>
 
-The camera and access point are plugged into the switch, not into `h1`.
-Their LLDP frames go to 01:80:c2:00:00:0e, a "nearest bridge" group
-address, and a bridge does not forward it: the frames die at the switch.
-`h1` is one hop from the switch and more than one hop from the others, and
-LLDP is strictly one hop by design — that is what makes "my neighbour is X
-on its port Y" meaningful. If you set `sw1`'s `group_fwd_mask` bit for this
-address, the bridge forwards it and the hidden devices appear, which is
-both the lab exercise and a real misconfiguration to look for.
+The destination address. 01:80:c2:00:00:0e is in the block that a
+bridge does not forward. The camera's frame arrives on p2, and the
+bridge code hands it to the local stack as received on p2 and stops
+there; it is never flooded to p1. The switch's own announcement on p1
+reaches h1 because it is sent on that link. With bit 14 of
+`group_fwd_mask` set, the bridge treats this one address as ordinary
+multicast and floods it, and h1 hears every station on the bridge.
+h1's table is then wrong in the sense LLDP intends: the camera is
+listed as a neighbour on eth0 although the neighbour there is the
+switch. That is the usual sign of a misconfigured or non-conforming
+bridge in a topology map, and unmanaged switches that flood the
+reserved addresses do exist.
 </details>
 
-<details><summary>Your parser reads the TLV length as the low 9 bits of the header but then reads that many bytes without checking. What breaks, and with what kind of frame?</summary>
+<details><summary>A TLV header says 200 bytes and 5 remain. What does a parser without the check do, and why does the damage depend on where the frame was stored?</summary>
 
-A TLV can claim a length longer than the bytes actually left in the frame.
-Reading `length` bytes from the TLV's value then reads past the end of your
-receive buffer — an out-of-bounds read, the LLDP equivalent of the DNS
-compression bug. A hostile neighbour sends exactly this (the lab's "says
-200 bytes with 5 left" frame). The fix is the check your `parse_lldpdu`
-makes before touching a value: the 2-byte header and the `length`-byte
-value must both fit in what remains, or the whole LLDPDU is discarded.
+It reads 200 bytes from the start of the value. If the receive buffer
+is 2048 bytes on the stack, as here, the 195 bytes beyond the frame
+are inside the buffer: left over from an earlier, longer frame, or
+never written. Nothing faults, and the neighbour gets a system name
+made of another station's data, which a tool then prints or sends to a
+management system. If the frame was stored in a block allocated to
+fit, the read runs into neighbouring heap memory, and the same bug is
+an information leak or a crash. If the value is then copied somewhere
+with the claimed length, it is an overflow. One missing comparison,
+three different severities, and which one applies cannot be seen at
+the parse site alone.
 </details>
 
-<details><summary>The capabilities TLV carries two 16-bit masks. Why two, and which one should you report?</summary>
+<details><summary>Why must a second chassis ID later in the LLDPDU make the receiver discard the frame, when it could just keep the first or the last?</summary>
 
-The first mask is what the system *is capable of* — a device may be able to
-act as a bridge and a router — and the second is what is *currently
-enabled*. A box that can route but has routing turned off advertises the
-router bit in the first mask and not the second. What is actually running
-is the enabled mask, so that is what you report (and what the lab checks).
-Reading the capability mask alone, without the enabled mask, would
-overstate what the neighbour is doing.
+Because two programs that disagree about which one counts can be
+played against each other. The table is keyed by chassis ID and port
+ID. If the parser keeps the last chassis ID while another component
+(a switch's security feature, a monitoring system, an earlier
+validation step in the same program) used the first, a station can
+pass a check under one identity and be recorded under another, or
+overwrite another neighbour's entry. Rejecting what the format does
+not allow is cheaper than defining and testing a behaviour for it.
+The same reasoning applies to the order of the first three TLVs.
+</details>
+
+<details><summary>A station announces capabilities 0x0014 0x0004. What is it, and what would you report?</summary>
+
+The first mask has bits 2 and 4: it can act as a bridge and as a
+router. The second has bit 2 only: bridging is enabled, routing is
+not. Report "bridge". The capability mask describes the product, the
+enabled mask the configuration, and it is the configuration that
+tells you whether traffic can leave the VLAN through this device.
+</details>
+
+<details><summary>Your agent keeps 16 neighbours. A station on the link sends LLDPDUs with a new random chassis ID in each. What happens, and what are the alternatives?</summary>
+
+The table fills, and from then on a new neighbour is ignored until an
+entry expires; with a TTL of 65535 seconds in the forged frames that
+is eighteen hours. Existing neighbours are still updated, because
+they are found before a free slot is looked for. The alternatives are
+all worse or more work: an unbounded table lets the station consume
+memory until something fails; evicting the oldest entry lets it push
+out the real neighbours; a limit on the TTL that is believed, or on
+new entries per second, bounds the damage without removing it. On a
+link with one legitimate neighbour, which is the normal case, a small
+table is right.
 </details>
 
 ## Going deeper
 
-- IEEE 802.1AB (LLDP itself) and 802.1Q Annex D for the 802.1 TLVs; the
-  "nearest bridge" group addresses are in 802.1Q Table 8-1
-- `lldpd` and `lldpctl` (open source) and Cisco's CDP (the proprietary
-  predecessor, EtherType 0x2000) as the real implementations; `tcpdump -v`
-  decodes LLDP fully
-- LLDP-MED, the extensions phones and switches use to negotiate the voice
-  VLAN and PoE power — a frequent target because it is trusted to place a
-  device in a VLAN
-- The `PACKET_ADD_MEMBERSHIP`/`PACKET_MR_MULTICAST` path in the kernel
-  (`net/packet/af_packet.c`, `packet_mc_add`) and how it maps to the
-  device's `dev_mc_add`
-- Linux's own bridge `group_fwd_mask` (`net/bridge/br_input.c`): which of
-  the reserved group addresses it will forward, and why most are pinned
-  off
+- IEEE 802.1AB-2016: clause 8 for the TLVs, clause 9 for the transmit
+  and receive state machines and the validation rules; 802.1Q, the
+  table of reserved addresses, for which bridge forwards which
+  (LLDP may also be sent to 01:80:c2:00:00:03 and :00 to reach
+  further)
+- `man 7 packet`: `PACKET_ADD_MEMBERSHIP`, `struct packet_mreq`,
+  `sll_pkttype`. `net/packet/af_packet.c`: `packet_mc_add()`.
+  `net/bridge/br_input.c`: `br_handle_frame()`, the `switch` on the
+  last byte of the destination
+- `lldpd`: `src/daemon/protocols/lldp.c` is a complete decoder, with
+  the macros it uses to check lengths; CVE-2015-8011 was a missing
+  check on the management address there. `lldpcli show neighbors` is
+  what your output imitates
+- CDPwn (Armis, 2020): five vulnerabilities in Cisco's
+  implementations of CDP, the proprietary predecessor of LLDP, most of
+  them in the handling of a TLV whose length comes from the frame
+- LLDP-MED (ANSI/TIA-1057) and voice VLAN assignment; what a host
+  that claims to be a telephone is given

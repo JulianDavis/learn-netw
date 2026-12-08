@@ -46,9 +46,9 @@ def checks(net, c):
 
     c.section(f"Scanning {SRV} ports {first}-{last}")
     res = {}
-    t0 = time.monotonic()
 
     def scan():
+        t0 = time.monotonic()
         res["r"] = h1.run([binary, SRV, first, last], timeout=30)
         res["took"] = time.monotonic() - t0
     frames = capture(srv, "eth0", during=scan, settle=1.0)
@@ -80,22 +80,22 @@ def checks(net, c):
     c.expect("every probe is a bare SYN with a correct TCP checksum",
              bool(probes) and all(t.flags & 0x3F == t.SYN and t.checksum_ok for t in probes),
              "a probe must carry only the SYN flag")
-    acks = [t for t in segs if t.ip.src == H1 and t.ip.frame.pkttype != "outgoing"
-            and t.has(t.ACK) and not t.has(t.SYN, t.ACK)]
+    acks = [t for t in segs if t.ip.src == H1 and t.ip.frame.pkttype != "outgoing" and t.has(t.ACK)]
     c.expect("synscan never completes a handshake: no bare ACK leaves h1",
              not acks, f"saw {len(acks)} ACK segments from h1; a SYN scan must not send them")
 
     c.section("Understanding")
-    c.ask("Which TCP flags are set in the reply from an open port, as two names?",
-          ["syn ack", "syn-ack", "syn, ack", "ack syn"])
-    c.ask("Which single flag comes back from a closed port?", "rst")
-    c.ask("A full connect() scan completes the handshake. Name one thing a SYN "
-          "scan avoids by not doing so (one or two words).",
-          ["logging", "logs", "the log", "accept", "the application", "connection log"])
-    c.ask("When the kernel's own stack sees the SYN-ACK for a connection it did "
-          "not open, what does it send (one word)?", "rst")
-    c.ask("Why does synscan pick a source port the kernel is not using (so the "
-          "kernel does not ___ the replies)?", ["rst", "reset", "abort"])
+    c.ask("The flags byte of the answer from an open port (hex)?", 0x12, kind="hex")
+    c.ask("The flags byte of the answer from a closed port (hex)?", 0x14, kind="hex")
+    c.ask("A connect() scan completes the handshake and a SYN scan does not. Which "
+          "system call on the server therefore never returns the scanner's connection?",
+          ["accept", "accept()", "accept4", "accept4()"])
+    c.ask("h1's own kernel also receives each SYN-ACK, for a connection it never "
+          "opened. What does it send in reply (one word)?", ["rst", "reset"])
+    c.ask("How many times does srv repeat a SYN-ACK that nobody answers "
+          "(net.ipv4.tcp_synack_retries)?", 5, kind="int")
+    c.ask("Which state does `ss` print on srv for a connection that has had its "
+          "SYN answered and not yet its final ACK?", ["syn-recv", "syn_recv", "synrecv"])
     c.ask("IP protocol number of TCP (decimal)?", 6, kind="int")
     c.ask("A scan reports a port 'filtered'. Does that prove a firewall is "
           "dropping the probes (yes/no)?", "no")

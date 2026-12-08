@@ -158,7 +158,10 @@ time head -c 300000 /dev/zero >/dev/tcp/10.6.40.2/9001      # upload
 has changed since.
 
 1. Ping srv from h1 and note the round-trip time; `netlab check` asks for
-   it. Something on the path is slow. Find the qdisc responsible with
+   it. (The first reply takes twice as long as the rest. `ip neigh` on r1
+   before and after says why: think about which frames r1 had to send
+   before it could forward that first packet.) Something on the path is
+   slow. Find the qdisc responsible with
    `tc qdisc show` on r1. Which direction does it delay? Prove it with two
    captures on r1, one per interface, and the timestamps of one echo
    request and its reply.

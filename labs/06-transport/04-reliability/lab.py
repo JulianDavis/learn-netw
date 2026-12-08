@@ -22,10 +22,17 @@ def build(net):
 
 
 def rtt(node, dst, count=5):
-    """Average round-trip time in ms, or None."""
-    out = node.run(["ping", "-n", "-q", "-c", count, "-i", "0.2", "-W", "2", dst], timeout=20).out
-    m = re.search(r"= [\d.]+/([\d.]+)/", out)
-    return float(m.group(1)) if m else None
+    """Median round-trip time in ms, or None.
+
+    r1's ARP requests leave through the same netem qdiscs as everything else
+    it sends. With an empty neighbour cache the first ping therefore waits
+    two more delays, and a second longer when netem loses the request. So
+    the path is used once before it is measured, and one slow ping does not
+    move the median."""
+    node.run(["ping", "-n", "-q", "-c", 3, "-i", "0.2", "-W", "2", dst], timeout=20)
+    out = node.run(["ping", "-n", "-c", count, "-i", "0.2", "-W", "2", dst], timeout=20).out
+    times = sorted(float(t) for t in re.findall(r"time=([\d.]+) ms", out))
+    return times[len(times) // 2] if times else None
 
 
 def loss(node, dst, count=400):

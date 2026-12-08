@@ -45,11 +45,12 @@ def build(net):
 
 
 def show(net):
-    d = net.data
-    print("  h1 -- bras, back to back, no addresses: this is PPP over the raw Ethernet")
-    print(f"  bras runs an access concentrator; h1 dials in every 2 seconds")
-    print("  watch it:  netlab sh h1 tcpdump -i eth0 -e -XX pppoes or pppoed")
-    print("  (pppoed is the discovery stage, EtherType 0x8863; pppoes the session, 0x8864)")
+    print("  h1 -- bras, back to back, no IP addresses on either: PPP runs on the bare Ethernet")
+    print("  bras runs an access concentrator; h1 dials in, sends one datagram and hangs up,")
+    print("  every 2 seconds")
+    print("  watch it:  netlab sh h1 tcpdump -i eth0 -e -n -XX 'pppoed or pppoes'")
+    print("  (pppoed: discovery, EtherType 0x8863; pppoes: session, 0x8864; in that order,")
+    print("   because `pppoes` changes how the rest of a filter is read)")
 
 
 def collect(net):
@@ -98,6 +99,14 @@ def checks(net, c):
                  bytes(int(x) for x in d["client_ip"].split(".")) for f in ipcp),
              "no IPCP Configure-Nak carrying the client address was captured")
 
+    inner = [f.ppp for f in sess if f.protocol == pppoe.IPV4 and len(f.ppp) >= 28]
+    whole = lambda p: (p[0] == 0x45 and int.from_bytes(p[2:4], "big") == len(p) and pppoe.checksum(p[:20]) == 0
+                       and int.from_bytes(p[24:26], "big") == len(p) - 20)
+    c.expect("once IPCP is done, IPv4 packets cross the session in both directions (PPP protocol 0x0021)",
+             {p[12:16] for p in inner if whole(p)} == {bytes(int(x) for x in d[k].split("."))
+                                                        for k in ("client_ip", "ac_ip")},
+             f"{len(inner)} IPv4 packet(s) in session frames, {sum(map(whole, inner))} of them well-formed")
+
     c.section("What the exchange tells you")
     c.ask("Watch a PADI go out and a PADO come back. What AC-Name does the concentrator give?",
           d["ac_name"])
@@ -110,6 +119,6 @@ def checks(net, c):
     c.ask("EtherType of the session stage (hex)?", 0x8864, kind="hex")
     c.ask("Inside a session frame, which 2-byte PPP protocol number marks LCP (hex)?", 0xc021, kind="hex")
     c.ask("And IPCP (hex)?", 0x8021, kind="hex")
-    c.ask("PPPoE adds a 6-byte header and PPP a 2-byte protocol field. How many bytes of payload "
-          "does that leave in a 1500-byte Ethernet frame?", 1492, kind="int")
+    c.ask("The PPPoE header is 6 bytes and the PPP protocol field 2. How many bytes does that "
+          "leave for an IP packet in an Ethernet payload of 1500?", 1492, kind="int")
     c.ask("Which PADx message tears a session down? Give its code byte (hex).", 0xa7, kind="hex")
