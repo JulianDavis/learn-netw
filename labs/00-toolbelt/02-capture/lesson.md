@@ -62,9 +62,18 @@ What `-e` prints for one frame:
   write, in `_IO_file_doallocate()`: it calls `fstat(1)`, and only if that
   succeeds and reports a character device that is a terminal does it set
   line buffering. If `fstat()` fails, or reports a pipe or a file, stdout
-  gets a block buffer that is written when full or at exit. A shell saying
-  that stdout is a terminal (`test -t 1`) does not settle what tcpdump was
-  told: `strace -e trace=fstat,newfstatat,ioctl,write` on tcpdump does.
+  gets a block buffer that is written when full or at exit.
+- A case of `fstat()` failing on a perfectly good terminal, met while this
+  course was written: `ip netns exec` starts its command in a new mount
+  namespace, and a terminal opened before that has no path name inside it.
+  Debian confines tcpdump with an AppArmor profile, AppArmor decides by path
+  name, and it refused the call. The kernel log said `apparmor="DENIED"
+  operation="getattr" info="Failed name lookup - disconnected path"
+  name="dev/pts/4"`. tcpdump printed nothing until it exited, while
+  `test -t 1` in the same shell said stdout was a terminal. `netlab sh`
+  now opens the terminal again from inside the namespace
+  (`lib/netlab/ttyexec.py`); a bare `ip netns exec h2 tcpdump ...` gets no
+  such help, which is one more reason for the `-l`.
 - The filter is attached with `setsockopt(SO_ATTACH_FILTER)`, taking a
   `struct sock_fprog` that points at an array of `struct sock_filter`
   `{ u16 code; u8 jt; u8 jf; u32 k; }`. Arrays of those 8-byte records are easy

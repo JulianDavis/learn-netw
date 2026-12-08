@@ -135,7 +135,10 @@ def cmd_sh(args):
         sys.exit(f"no such node: {args.node}")
     env = dict(os.environ, NETLAB_NODE=args.node, PS1=f"[{args.node}] \\w# ")
     cmd = args.cmd or ["bash", "--norc", "-i"]
-    os.execvpe("ip", ["ip", "netns", "exec", args.node] + cmd, env)
+    # ttyexec.py reopens the terminal inside the mount namespace that
+    # `ip netns exec` creates; its docstring says what goes wrong otherwise.
+    ttyexec = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ttyexec.py")
+    os.execvpe("ip", ["ip", "netns", "exec", args.node, sys.executable, ttyexec] + cmd, env)
 
 
 def cmd_lesson(args):

@@ -113,7 +113,11 @@ Rules:
 - Every tcpdump command a lesson or a `show()` hint gives for watching
   traffic live carries `-l` (`tcpdump -l -i eth0 -n -e`, `tcpdump -lni eth0`).
   In the learner's VM, tcpdump inside `netlab sh` printed nothing until
-  Ctrl-C without it. Lesson 0.2 explains the flag.
+  Ctrl-C without it: AppArmor's tcpdump profile refused `fstat()` on a
+  terminal opened outside the mount namespace that `ip netns exec` creates
+  ("disconnected path"), so stdio block-buffered. `netlab sh` now runs its
+  command through `lib/netlab/ttyexec.py`, which reopens the terminal inside
+  the namespace; keep that when changing `cmd_sh`. Lesson 0.2 explains both.
 
 ## Scope
 
