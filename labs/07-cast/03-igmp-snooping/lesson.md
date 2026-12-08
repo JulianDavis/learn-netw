@@ -179,7 +179,7 @@ owner has turned off multicast flooding on every port.
    `bridge -d link show` and `ip -d link show br0` (look for the `mcast_`
    fields). The table has the right entries. Why is the stream not
    delivered?
-3. Capture IGMP on rx1 for a minute (`tcpdump -vni eth0 igmp`). Who is
+3. Capture IGMP on rx1 for a minute (`tcpdump -lvni eth0 igmp`). Who is
    asking the hosts about their memberships?
 4. **Checked task.** Make the switch use its table, without turning
    flooding back on. Keep the capture on rx1 running and note the time:

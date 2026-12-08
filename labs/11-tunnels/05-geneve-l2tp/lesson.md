@@ -209,7 +209,7 @@ LANs.
    address is that, and how did ra learn it?
 3. Add the routes for the LANs, each `via` the far tunnel address, and
    ping h2 from h1.
-4. Capture one echo request on core (`tcpdump -ni eth0 -xx udp port
+4. Capture one echo request on core (`tcpdump -lni eth0 -xx udp port
    6081`) and decode the Geneve header: version and option length,
    the O and C bits, the protocol type, the VNI. Put it next to the
    VXLAN header from lab 11.3: which bytes moved, and which fields are

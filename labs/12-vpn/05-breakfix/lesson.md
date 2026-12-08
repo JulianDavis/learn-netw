@@ -208,7 +208,7 @@ before you fix it.
    how they change over ten seconds.
 2. For each spoke without a handshake, decide between signature 1
    and signature 2 before touching anything: watch the counters,
-   capture on core (`tcpdump -ni any udp port 51820`), and ask the
+   capture on core (`tcpdump -lni any udp port 51820`), and ask the
    spoke where it sends the hub's packets (`ip route get
    198.51.100.1`).
 3. The key. Compare what each spoke uses (`wg show wg0 public-key`)

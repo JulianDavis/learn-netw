@@ -123,7 +123,7 @@ the matching, and no privilege is needed. `tracepath` works this way.
 
 Routing is already in place in both directions.
 
-1. See the mechanism by hand. Capture on h1 (`tcpdump -n -v -i eth0 icmp`) and
+1. See the mechanism by hand. Capture on h1 (`tcpdump -l -n -v -i eth0 icmp`) and
    run `ping -c 1 -t 1 10.4.33.2`, then `-t 2`, `-t 3`, `-t 4`. Which node
    answers each time, and from which address? What TTL do those answers carry
    when they reach h1, and why does it shrink?

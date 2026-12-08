@@ -187,7 +187,7 @@ them. Nothing is configured on h1, a or b yet.
 6. **802.3ad.** On a and on b, create bond0 in mode 802.3ad with
    `miimon 100 lacp_rate fast`, enslave both interfaces, addresses
    10.10.6.1/24 and 10.10.6.2/24.
-7. Capture on a's eth0 (`tcpdump -e -vv ether proto 0x8809`): how often
+7. Capture on a's eth0 (`tcpdump -l -i eth0 -e -vv ether proto 0x8809`): how often
    are LACPDUs sent, to which address, and what do actor and partner
    fields contain? Find the same facts in `/proc/net/bonding/bond0`.
 8. Which link do pings from a to b use? Check the counters

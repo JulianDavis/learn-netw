@@ -208,7 +208,7 @@ at the top of the file shows the output and the exit statuses. You
 write four functions.
 
 1. **`ntp_now()` and `build_request()`.** Run `./bin/sntp 10.14.41.2`
-   in h1 with `tcpdump -ni eth0 -X udp port 123` beside it. The server
+   in h1 with `tcpdump -lni eth0 -X udp port 123` beside it. The server
    answers a correct request whether or not your program can read the
    answer yet. In the answer, find the first byte, the stratum, the
    reference ID and the four timestamps. Is the origin timestamp what

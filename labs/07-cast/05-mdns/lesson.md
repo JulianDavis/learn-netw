@@ -196,15 +196,15 @@ no address is given: finding them is the lab. One device is not what it
 seems.
 
 1. Listen before you speak. On h1:
-   `tcpdump -A -ni eth0 udp port 1900 or udp port 5353`. Who is talking,
+   `tcpdump -l -A -ni eth0 udp port 1900 or udp port 5353`. Who is talking,
    to which groups, and what do you already learn about one device
    without sending a packet? h1 has joined neither group: why does the
    capture show the traffic?
-2. Capture on phone instead (`netlab sh phone tcpdump -A -ni eth0 udp
+2. Capture on phone instead (`netlab sh phone tcpdump -l -A -ni eth0 udp
    port 1900`) and read one complete exchange: the search, and the answer
    h1 could not see. Why could it not?
 3. **Implement `build_query()`** in `mdnsq.c`. Send the question every
-   browser starts with, while `tcpdump -vni eth0 udp port 5353` runs on
+   browser starts with, while `tcpdump -lvni eth0 udp port 5353` runs on
    h1:
 
    ```

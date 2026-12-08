@@ -236,7 +236,7 @@ and `main()` are given; the comment at the top of the file describes
 the output and the exit statuses. You write four functions.
 
 1. **`is_answer()` and `udp_exchange()`.** Ask the resolver:
-   `./bin/dnsq RESOLVER www.<corp>` in h1, with `tcpdump -ni eth0 -vv
+   `./bin/dnsq RESOLVER www.<corp>` in h1, with `tcpdump -lni eth0 -vv
    port 53` running there. One query, one response. Which flags are
    set in each?
 2. **The cache.** Ask again for the same name and compare the TTLs.
@@ -251,7 +251,7 @@ the output and the exit statuses. You write four functions.
 4. **Truncation.** Ask the server of `<corp>` that you just found for
    `pool.<corp>`. The status line has `tc` and there are no records.
    Implement **`tcp_exchange()`**; `ask()` already calls it when TC is
-   set. Capture with `tcpdump -ni eth0 port 53`: the UDP exchange, the
+   set. Capture with `tcpdump -lni eth0 port 53`: the UDP exchange, the
    handshake, and then the response arriving in several segments. How
    many bytes are in the first one?
 5. **Forgeries.** Ask the same server for `www.<bank>` while

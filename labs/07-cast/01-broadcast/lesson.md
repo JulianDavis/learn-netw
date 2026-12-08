@@ -150,7 +150,7 @@ addresses change with every run. h1's default route points to r1.
    You are root. What is the error, and which call returned it?
 3. **Write `bfind`.** Implement `open_socket()` and `collect()` in
    `bfind.c`, build with `make`, and run it while
-   `tcpdump -eni eth0 udp port 4000` runs on cam1:
+   `tcpdump -leni eth0 udp port 4000` runs on cam1:
 
    ```
    netlab sh h1 ./bin/bfind 255.255.255.255

@@ -55,9 +55,9 @@ ends at once:
 
 ```
 # on the client
-tcpdump -i eth0 -n -e arp
+tcpdump -l -i eth0 -n -e arp
 # on the server
-tcpdump -i eth0 -n -e arp
+tcpdump -l -i eth0 -n -e arp
 ```
 
 Four outcomes, four conclusions:

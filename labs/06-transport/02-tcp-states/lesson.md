@@ -195,7 +195,7 @@ echo hello >&3                       # send
 exec 3>&-                            # close
 ```
 
-Keep `tcpdump -ni eth0 -v tcp` running on h1 in a second shell, and look at
+Keep `tcpdump -lni eth0 -v tcp` running on h1 in a second shell, and look at
 `ss -tan` on h1 and on srv after every step.
 
 1. Connect to each of the five ports. For each, write down what the

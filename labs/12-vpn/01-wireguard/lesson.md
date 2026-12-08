@@ -210,7 +210,7 @@ Use `wg` from wireguard-tools. Where it is not installed,
    and at `wg show`. Do the same on rb.
 3. Make them peers: on each, `wg set wg0 peer <the other's public key>
    endpoint <its address>:51820 allowed-ips <its wg0 address>/32`.
-   Start `tcpdump -ni eth0 udp port 51820` on core *before* anything
+   Start `tcpdump -lni eth0 udp port 51820` on core *before* anything
    else, wait, then ping 10.12.0.2 from ra. What was sent before the
    ping? Note the sizes of the first two datagrams and of the ones
    that follow, and the first byte of each (`-x`).

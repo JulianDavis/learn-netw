@@ -133,11 +133,11 @@ interface-configuration code in a binary.
 
 1. `netlab sh h1 ip link show eth0`. Decode the first byte of the MAC and of
    the `brd` address using the table above.
-2. On h2 run `tcpdump -i eth0 -n -e -xx`, ping it once from h1, and find a
+2. On h2 run `tcpdump -l -i eth0 -n -e -xx`, ping it once from h1, and find a
    frame shorter than 60 bytes. Explain to yourself why that is possible here.
 3. Implement `sendframe.c` in this directory (the TODOs mark what is left).
    Build with `make`; the binary lands in `bin/`.
-4. Watch on h2 with `tcpdump -i eth0 -n -e -xx ether proto 0x88b5`, then from
+4. Watch on h2 with `tcpdump -l -i eth0 -n -e -xx ether proto 0x88b5`, then from
    the repo root:
 
    ```

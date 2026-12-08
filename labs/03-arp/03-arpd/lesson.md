@@ -117,7 +117,7 @@ other address alone.
    10.3.3.3` on h1 and send h2 a *gratuitous* reply for 10.3.3.3 carrying h1's
    MAC (extend your tool, or use `arping -A`). Because the entry already exists,
    Linux updates it (`arp_accept` behaviour): h2 now sends h3's traffic to h1.
-   Watch it with `tcpdump -i eth0 -e` on h1 while h2 pings h3. This only works
+   Watch it with `tcpdump -l -i eth0 -e` on h1 while h2 pings h3. This only works
    here because it is your own isolated segment — doing it on a network you do
    not own is both an attack and, in most places, a crime; the lab exists so you
    can see the mechanism safely and design against it.

@@ -159,7 +159,7 @@ srv has a range of 24 consecutive TCP ports for you to classify;
 `netlab status` prints the range. Some have a listener, most have none,
 and for a few srv's answers are discarded before they leave it.
 
-1. Start with ordinary connections. With `tcpdump -ni eth0 tcp` running on
+1. Start with ordinary connections. With `tcpdump -lni eth0 tcp` running on
    srv, connect from h1 to several ports in the range with
    `exec 3<>/dev/tcp/10.6.30.2/PORT` (and `exec 3>&-` to close). Find one
    port of each kind and write down exactly what srv receives and sends

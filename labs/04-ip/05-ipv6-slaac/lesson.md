@@ -168,7 +168,7 @@ not to listen.
    of its addresses from its MAC by hand.
 2. `ip -6 route` on h2. Where does the default route point, and what does
    `proto ra` tell you?
-3. Watch it happen: `tcpdump -n -v -i eth0 icmp6` on h2. Read one RA in full:
+3. Watch it happen: `tcpdump -l -n -v -i eth0 icmp6` on h2. Read one RA in full:
    hop limit, flags, lifetimes, the prefix option and its flags.
 4. **Checked task.** h1 has only a link-local address. Find out why
    (`sysctl -a 2>/dev/null | grep 'ipv6.conf.eth0'` narrows it down), fix it,

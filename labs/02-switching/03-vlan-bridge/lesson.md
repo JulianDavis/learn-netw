@@ -135,7 +135,7 @@ tagged.
 5. Make `trunk` a member of VLANs 10 and 20, tagged, on both switches, and
    remove VLAN 1 from it.
 6. Verify: h1 reaches h3, h2 reaches h4, and nothing crosses between the
-   pairs. Run `tcpdump -i trunk -n -e` on sw1 during a ping and find the tag.
+   pairs. Run `tcpdump -l -i trunk -n -e` on sw1 during a ping and find the tag.
 7. Run `bridge fdb show br br0` and find the `vlan` column.
 8. h1 and h2 have addresses in the same subnet. From h1, ping h2 and watch
    h1's ARP requests go unanswered. Where exactly are they dropped?

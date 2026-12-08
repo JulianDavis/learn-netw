@@ -169,7 +169,7 @@ connections, but transfers never finish.
 
 1. Reproduce it with the two commands above. Confirm that an ordinary ping
    works.
-2. Capture on h1 during a transfer (`tcpdump -n -i eth0 tcp`). Find the MSS
+2. Capture on h1 during a transfer (`tcpdump -l -n -i eth0 tcp`). Find the MSS
    in the SYNs, the first full-sized segment, and what happens to it.
 3. Find out what size of packet gets through, and whether anybody sends an
    ICMP error about the ones that do not.

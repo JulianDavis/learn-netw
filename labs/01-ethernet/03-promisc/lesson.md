@@ -120,7 +120,7 @@ only the first few packets of each flow (module 15).
 ```
 
 1. `netlab sh sw1 ip -d link show p1`. Find `promiscuity` and explain the value.
-2. On h3: `tcpdump -p -i eth0 -n -e icmp` (`-p` means *do not* enable
+2. On h3: `tcpdump -l -p -i eth0 -n -e icmp` (`-p` means *do not* enable
    promiscuous mode). Ping h2 from h1. You see the traffic anyway. Why? Does
    h3 reply to any of it?
 3. Copy your lab 1.2 `sniff.c` into this directory, replacing the stub, and
@@ -133,7 +133,7 @@ only the first few packets of each flow (module 15).
    outputs again, then kill sniff, look again, and finally `promisc off`.
    Predict the `promiscuity` value at each step.
 6. Offloads. On h1 run `ethtool -k eth0 | grep -E 'checksum|segmentation|receive-offload'`.
-   Then `tcpdump -i eth0 -n -vv udp` on h1, and in a second h1 shell send a
+   Then `tcpdump -l -i eth0 -n -vv udp` on h1, and in a second h1 shell send a
    datagram with bash: `echo hi > /dev/udp/10.1.3.2/9`. Look at what tcpdump
    says about the UDP checksum. Run `ethtool -K eth0 tx off` and repeat.
 

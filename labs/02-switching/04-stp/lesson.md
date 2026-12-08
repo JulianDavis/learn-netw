@@ -121,7 +121,7 @@ administratively down at both ends, so there is no loop yet.
 2. Bring the third link up at both ends
    (`netlab sh sw2 ip link set to-sw3 up`, `netlab sh sw3 ip link set to-sw2 up`).
    Nothing happens. Why not?
-3. Start `tcpdump -i eth0 -n -e` on h3. Flush h1's neighbour cache and ping
+3. Start `tcpdump -l -i eth0 -n -e` on h3. Flush h1's neighbour cache and ping
    h2 once from h1.
 4. For about five seconds, observe: the same ARP request repeating in
    tcpdump, the counters from task 1 racing, and
@@ -136,7 +136,7 @@ administratively down at both ends, so there is no loop yet.
    `cat /sys/class/net/br0/bridge/root_id`. The root is the bridge whose
    `root_id` equals its own `bridge_id`; it is also the only one with
    `root_port 0` in `ip -d link show br0`.
-   Run `tcpdump -i to-sw1 -n -e stp` on sw2 to see BPDUs.
+   Run `tcpdump -l -i to-sw1 -n -e stp` on sw2 to see BPDUs.
 
    Do not trust `designated_root` in `ip -d link show br0`. At least iproute2
    6.1 prints the bridge's own ID there, so every bridge appears to be the

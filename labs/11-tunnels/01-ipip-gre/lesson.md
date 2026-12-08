@@ -211,7 +211,7 @@ and 10.11.2.0/24, and a GRE tunnel with a key (chosen for this run) and
 checksums for 10.11.3.0/24 and 10.11.4.0/24.
 
 1. Ping h2 from h1. Capture on core's eth0
-   (`netlab sh core tcpdump -ni eth0 -v`): does the request arrive
+   (`netlab sh core tcpdump -lni eth0 -v`): does the request arrive
    there, what does core do with it, and who tells h1?
 2. On ra: `ip link add ipip1 type ipip local 198.51.100.1 remote
    203.0.113.1`, bring it up, and add a route for 10.11.2.0/24 with
@@ -228,7 +228,7 @@ checksums for 10.11.3.0/24 and 10.11.4.0/24.
 5. Build the GRE tunnel for the other pair of networks, with the key
    from `netlab status` and `csum`. Compare `ip -d link show gre1` with
    ipip1: MTU, and the `ikey`/`okey`/`icsum`/`ocsum` fields.
-6. Capture a ping from h3 to h4 on core with `tcpdump -ni eth0 -xx
+6. Capture a ping from h3 to h4 on core with `tcpdump -lni eth0 -xx
    proto 47` and decode the GRE header by hand: flag bits, protocol
    type, the checksum field, the key. How long is it? (The checksum
    field may read as not yet computed in a capture taken across veth

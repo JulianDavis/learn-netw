@@ -164,9 +164,9 @@ in the tunnel.
    moment if you need to).
 3. **Implement `encap()` and the TAP-to-socket half of `run()`.** Start
    the program, configure tap0, ping 10.11.40.2 from a and capture on
-   a's eth0 (`tcpdump -ni eth0 -xx udp port 4789`). Compare your
+   a's eth0 (`tcpdump -lni eth0 -xx udp port 4789`). Compare your
    header, byte for byte, with what you decoded in lab 11.3. On b,
-   watch `ip -s link show vx0` and `tcpdump -ni vx0`: do your frames
+   watch `ip -s link show vx0` and `tcpdump -lni vx0`: do your frames
    arrive on vx0, and does b answer?
 4. **Implement `decap()` and the other half of `run()`.** Ping in both
    directions.
@@ -178,7 +178,7 @@ in the tunnel.
    insist on a source port? Do you?
 7. Be the attacker. From x, send a datagram with a valid header for
    your VNI and a broadcast frame behind it, and watch tap0 on a
-   (`tcpdump -eni tap0`):
+   (`tcpdump -leni tap0`):
 
    ```
    netlab sh x python3 -c "import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); \

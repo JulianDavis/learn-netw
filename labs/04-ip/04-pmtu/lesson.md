@@ -147,7 +147,7 @@ ICMPv6 "packet too big". IPv6 therefore always depends on path MTU discovery.
 The link between the routers has a smaller MTU than the Ethernet on either
 side. How much smaller changes every time you start the lab.
 
-1. Capture on h1 (`tcpdump -n -v -i eth0 host 10.4.41.2`) and send
+1. Capture on h1 (`tcpdump -l -n -v -i eth0 host 10.4.41.2`) and send
    `ping -c 1 -s 100 10.4.41.2`. Is DF set on the request? On the reply?
 2. `ping -c 1 -s 4000 10.4.41.2`. Count the fragments leaving h1 and read
    their offsets and flags. Now capture on h2 and send it again: how many

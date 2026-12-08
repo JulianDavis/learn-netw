@@ -160,7 +160,7 @@ lab the underlay is yours as well: you may change ra, rb and core.
 3. Ping h2 from h1. Look at `ip neigh` on h2: whose MAC address does it
    have for h1? Run `bridge fdb show br br0` on ra: where does the
    switch think h2 lives?
-4. Capture on core (`tcpdump -ni eth0 -xx proto 47`) and find, in one
+4. Capture on core (`tcpdump -lni eth0 -xx proto 47`) and find, in one
    packet: the GRE protocol type, the inner destination and source MAC,
    the inner EtherType. How many bytes precede the inner IP header?
 5. Ping an address nobody has (10.11.20.99) from h1 while capturing on

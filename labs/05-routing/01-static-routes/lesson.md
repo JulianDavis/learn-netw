@@ -155,7 +155,7 @@ else: no forwarding, no routes.
 6. Read the TTL of h2's replies at h1 and account for it.
 7. Make a loop on purpose: add `default via 10.5.12.2` on r1 and
    `default via 10.5.12.1` on r2, ping `10.5.99.1` from h1, and capture on
-   r1's eth1 with `tcpdump -n -v` to watch the TTL fall. Remove both defaults
+   r1's eth1 with `tcpdump -l -n -v -i eth1` to watch the TTL fall. Remove both defaults
    again before checking.
 
 Then run `netlab check`.

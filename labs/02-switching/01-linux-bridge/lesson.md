@@ -110,7 +110,7 @@ The bridge is `net/bridge/`.
 2. In `sw1`, create a bridge `br0`, enslave `p1`, `p2` and `p3`, and bring
    `br0` up (`ip link add name br0 type bridge`, `ip link set dev p1 master br0`).
 3. Before any traffic, read `bridge fdb show br br0`. Account for every line.
-4. Run `tcpdump -i eth0 -n -e` on **h3**. Flush h1's neighbour cache
+4. Run `tcpdump -l -i eth0 -n -e` on **h3**. Flush h1's neighbour cache
    (`ip neigh flush dev eth0`) and ping h2 from h1 once. Predict first: which
    of the four frames (ARP request, ARP reply, echo request, echo reply) will
    h3 see?

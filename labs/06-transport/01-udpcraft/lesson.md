@@ -148,7 +148,7 @@ srv echoes every UDP datagram sent to port 7 back to its source. Nothing
 listens on srv's port 9. r1 forwards anything, whatever its source address.
 
 1. Watch UDP from the receiving end. On srv run
-   `tcpdump -ni eth0 -vv -X 'udp or icmp'`, and from bash on h1 send a
+   `tcpdump -lni eth0 -vv -X 'udp or icmp'`, and from bash on h1 send a
    datagram with `echo hello > /dev/udp/10.6.10.2/7`. In the hex dump find
    the four header fields. Which source port did h1's kernel choose? What
    is the length field, and why?

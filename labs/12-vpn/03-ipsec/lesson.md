@@ -215,7 +215,7 @@ od -An -tx1 | tr -d ' \n')`.
    seen if it had not?
 2. One direction first. Generate a key and add the SA for ra > rb on
    *both* routers, identically. Add the `out` policy on ra. Ping h2
-   from h1 and capture on core's eth1 (`tcpdump -ni eth1`): what
+   from h1 and capture on core's eth1 (`tcpdump -lni eth1`): what
    arrives at rb? Read the SPI and sequence number in tcpdump's
    output. The ping still fails; find out how far the echo request
    gets (capture on h2) and what `/proc/net/xfrm_stat` on rb says.

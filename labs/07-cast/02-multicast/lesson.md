@@ -188,7 +188,7 @@ has a default route or a route for multicast addresses.
    `ip route get GROUP` say?
 3. **Write `mcsend`.** Implement `send_to_group()` in `mcsend.c`: name the
    interface, set the TTL, send. Run it on h1 with
-   `tcpdump -eni eth0 udp` running on h2:
+   `tcpdump -leni eth0 udp` running on h2:
 
    ```
    netlab sh h1 ./bin/mcsend eth0 GROUP PORT 1 hello
@@ -198,7 +198,7 @@ has a default route or a route for multicast addresses.
    get there, and what does h2's kernel do with it? Check the destination
    MAC against your own calculation.
 4. **Write `mcrecv`.** Implement `open_receiver()` and `leave_group()` in
-   `mcrecv.c`. Start `tcpdump -vni eth0 igmp` on h2, then:
+   `mcrecv.c`. Start `tcpdump -lvni eth0 igmp` on h2, then:
 
    ```
    netlab sh h2 ./bin/mcrecv eth0 GROUP PORT 3

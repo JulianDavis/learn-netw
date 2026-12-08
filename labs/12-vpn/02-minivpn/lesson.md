@@ -222,7 +222,7 @@ terminal of its own and leave it running.
 3. **TODO 3, `seal_packet()`, and the TUN half of TODO 5, `run()`.**
    Start minivpn, configure tun0 on a, and ping 10.12.20.2. Nothing
    comes back yet, but b's terminal tells you whether your datagrams
-   are accepted, and `tcpdump -ni eth0 -X udp port 7000` on a shows
+   are accepted, and `tcpdump -lni eth0 -X udp port 7000` on a shows
    them. Find the header. How long is the datagram for one echo
    request, and can you see any part of the ICMP packet in it?
 4. **TODO 4, `open_packet()`, without the replay check, and the socket

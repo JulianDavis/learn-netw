@@ -171,7 +171,7 @@ arithmetic on. `netlab check` asks for the answers.
 3. **Predict**, then check with `ip route get` on h1: what is the next hop for
    `10.4.1.70`? For `10.4.1.127`? For `10.4.1.200`?
 4. The last one fails. Add a default route through r1 and try again.
-5. Run `tcpdump -n -e -i eth0 arp or icmp` on h1 in one shell. From another,
+5. Run `tcpdump -l -n -e -i eth0 arp or icmp` on h1 in one shell. From another,
    empty the neighbour table (`ip neigh flush dev eth0`) and ping `10.4.1.200`.
    Which IP address does the ARP request ask for? Which MAC is the echo
    request sent to?

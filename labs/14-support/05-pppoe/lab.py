@@ -48,7 +48,7 @@ def show(net):
     print("  h1 -- bras, back to back, no IP addresses on either: PPP runs on the bare Ethernet")
     print("  bras runs an access concentrator; h1 dials in, sends one datagram and hangs up,")
     print("  every 2 seconds")
-    print("  watch it:  netlab sh h1 tcpdump -i eth0 -e -n -XX 'pppoed or pppoes'")
+    print("  watch it:  netlab sh h1 tcpdump -l -i eth0 -e -n -XX 'pppoed or pppoes'")
     print("  (pppoed: discovery, EtherType 0x8863; pppoes: session, 0x8864; in that order,")
     print("   because `pppoes` changes how the rest of a filter is read)")
 

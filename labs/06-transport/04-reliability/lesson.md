@@ -173,7 +173,7 @@ has changed since.
    trips is that?
 4. **Checked task.** Add 10% packet loss in the direction of srv, keeping
    the delay.
-5. Run `nstat -n` on h1, start `tcpdump -ni eth0 tcp port 9001` there, and
+5. Run `nstat -n` on h1, start `tcpdump -lni eth0 tcp port 9001` there, and
    upload again. In the capture find a run of ACKs that all carry the same
    ACK number, the `sack` ranges in them, and the retransmission that
    follows. In `ss -ti` find `retrans`, `lost`, `sacked`, and watch `cwnd`.
@@ -189,7 +189,7 @@ has changed since.
    head -c 2000000 /dev/zero >/dev/tcp/10.6.40.2/9002 &
    ```
 
-   Watch `tcpdump -ni eth0 tcp port 9002` on h1 until the traffic thins
+   Watch `tcpdump -lni eth0 tcp port 9002` on h1 until the traffic thins
    out. Which window does srv advertise at the end? What does h1 keep
    sending, how large is it, and how do the intervals develop? Find the
    timer in `ss -tino dst 10.6.40.2` on h1, and the full buffer in

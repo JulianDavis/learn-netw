@@ -247,7 +247,7 @@ check asks about is different each time the lab is built. (The
 concentrator's log would tell you some of it. Read the frames.)
 
 ```
-netlab sh h1 tcpdump -i eth0 -e -n -XX 'pppoed or pppoes'
+netlab sh h1 tcpdump -l -i eth0 -e -n -XX 'pppoed or pppoes'
 ```
 
 `pppoed` and `pppoes` are the pcap filter words for the two

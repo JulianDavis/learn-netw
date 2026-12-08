@@ -226,7 +226,7 @@ above each say exactly what the check expects.
 1. **Watch an exchange before you write one.** On gw, capture pc's:
 
    ```
-   netlab sh gw tcpdump -eni eth1 -vv port 67 or port 68
+   netlab sh gw tcpdump -leni eth1 -vv port 67 or port 68
    ```
 
    Four messages. Note the IP source and destination and the Ethernet

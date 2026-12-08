@@ -119,8 +119,8 @@ runs. The consequence:
 2. `ip -d link show eth0.10`: find the VLAN protocol and ID. Compare its MAC
    and MTU with `eth0`.
 3. **Predict**, then check with two tcpdumps on h2 while h1 pings
-   `10.1.10.2`: what does `tcpdump -i eth0 -n -e` show for the echo request
-   (EtherType, length), and what does `tcpdump -i eth0.10 -n -e` show?
+   `10.1.10.2`: what does `tcpdump -l -i eth0 -n -e` show for the echo request
+   (EtherType, length), and what does `tcpdump -l -i eth0.10 -n -e` show?
 4. Watch `eth0.20` on h2 during the same ping. What arrives there?
 5. Run your lab 1.2 sniffer on h2's `eth0` during a VLAN 10 ping
    (`netlab sh h2 labs/01-ethernet/02-sniffer/bin/sniff eth0`). Compare its

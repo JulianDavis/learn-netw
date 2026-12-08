@@ -139,7 +139,7 @@ router ignores them altogether (turning on forwarding clears
 h1's only route is a default through r1. r1 knows that h3's network is behind
 r2.
 
-1. Capture on h1 (`tcpdump -n -v -i eth0 icmp`) while you `ping -c 3
+1. Capture on h1 (`tcpdump -l -n -v -i eth0 icmp`) while you `ping -c 3
    10.4.20.2`. Find the identifier and sequence numbers, and note the TTL of
    the replies.
 2. **Unreachable.** Ping `10.4.99.1` and `10.4.20.77` from h1. Two different

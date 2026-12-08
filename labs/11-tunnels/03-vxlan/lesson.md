@@ -201,7 +201,7 @@ run.
    other cannot, and why the second works once the first has run.
 4. Complete the flood lists on v2 and v3. On v1, find h2's MAC address
    in `bridge fdb show br br0` twice, and say what each line means.
-5. Capture one echo request on core (`tcpdump -ni eth0 -xx udp port
+5. Capture one echo request on core (`tcpdump -lni eth0 -xx udp port
    4789`) and decode it: the VXLAN flags byte, the VNI (compare with
    `netlab status`), the inner MAC addresses. Count the bytes in front
    of the inner IP header.

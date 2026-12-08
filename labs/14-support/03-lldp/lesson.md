@@ -233,7 +233,7 @@ sends a shutdown LLDPDU after SECONDS and prints the table. `main()`,
 the printing and the structures are given; the comment at the top of
 the file shows the output. You write five functions.
 
-1. **Read a frame first.** `netlab sh h1 tcpdump -eni eth0 -XX ether
+1. **Read a frame first.** `netlab sh h1 tcpdump -leni eth0 -XX ether
    proto 0x88cc` shows one frame a second from the switch. Take one
    and decode it by hand: split each two-byte header into type and
    length, and name each TLV. Where does the frame end, and what are
@@ -242,7 +242,7 @@ the file shows the output. You write five functions.
    beside it, `netlab sh h1 ip maddr show dev eth0`. Stop the program
    and look again.
 3. **`build_frame()`.** Capture on sw1's p1 (`netlab sh sw1 tcpdump
-   -eni p1 -v ether proto 0x88cc`) and check your frames against the
+   -leni p1 -v ether proto 0x88cc`) and check your frames against the
    switch's: destination, source, the order of the TLVs, the TTL. The
    last frame the program sends must be the shutdown LLDPDU.
 4. **`parse_lldpdu()`, `update_table()`, `expire_table()`.** Run

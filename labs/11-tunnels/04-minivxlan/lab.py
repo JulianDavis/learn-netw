@@ -66,7 +66,7 @@ def checks(net, c):
         res = {}
         frames = capture(a, "eth0", during=lambda: res.update(ok=ping(a, OB, count=2)))
         c.expect(f"a can ping {OB} through the tunnel", res["ok"],
-                 "watch both sides: tcpdump -ni eth0 udp port 4789 on a, and ip -s link show vx0 on b")
+                 "watch both sides: tcpdump -lni eth0 udp port 4789 on a, and ip -s link show vx0 on b")
         sent = [u for f in frames if f.pkttype == "outgoing" and (u := udp(f)) and u.dport == PORT]
         c.expect(f"a's frames leave as UDP datagrams {A} > {B}:{PORT}",
                  bool(sent) and all((u.ip.src, u.ip.dst) == (A, B) for u in sent), f"sent: {sent}")

@@ -157,7 +157,7 @@ it. `netlab status` shows this run's prefix and the three commands.
    byte of everything `read()` returns, and ping an address in the
    prefix from h1. What arrives? Does anything arrive that h1 did not
    send? (Look at the first nibble of each packet.)
-4. Run `tcpdump -ni tun0` on r1 during the ping. In which direction does
+4. Run `tcpdump -lni tun0` on r1 during the ping. In which direction does
    tcpdump show the request? What is its TTL, and why?
 5. **Implement `handle()`.** Ping two different addresses in the prefix
    from h1. Check the replies in a capture on h1: source address, TTL,

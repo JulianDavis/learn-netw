@@ -110,6 +110,10 @@ Rules:
   simplify the C or systems content: name the structs, syscalls, constants and
   kernel functions, and say what the thing looks like in a disassembler.
 - State only kernel behaviour you have verified or are sure of.
+- Every tcpdump command a lesson or a `show()` hint gives for watching
+  traffic live carries `-l` (`tcpdump -l -i eth0 -n -e`, `tcpdump -lni eth0`).
+  In the learner's VM, tcpdump inside `netlab sh` printed nothing until
+  Ctrl-C without it. Lesson 0.2 explains the flag.
 
 ## Scope
 

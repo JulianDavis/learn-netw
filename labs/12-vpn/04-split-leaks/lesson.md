@@ -204,7 +204,7 @@ netlab sh c python3 lib/netlab/dns.py query intranet.corp.example
 1. Take stock. Ask web who you are, over IPv4 and over IPv6
    (`2001:db8:80::80`). Look up `intranet.corp.example` and
    `www.example.net`. Probe the intranet server, 10.12.41.2 port 80.
-   Leave `tcpdump -ni eth0` running on gw: that is what the home
+   Leave `tcpdump -lni eth0` running on gw: that is what the home
    router sees, now and for the rest of the lab.
 2. Allow everything through the peer: `wg set wg0 peer <key>
    allowed-ips 0.0.0.0/0`. Compare `ip route` before and after, and
